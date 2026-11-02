@@ -30,18 +30,15 @@ const h = (
 /** Pages built so far: Inbox, Today, Upcoming, Add/Edit task. The rest are placeholders until their phase. */
 const workspaceRoutes: RouteObject[] = [
   { path: paths.root, element: <Navigate to={paths.today} replace /> },
-  // { path: paths.inbox, element: <InboxPage />, ...h('Inbox', 'inbox') },
-  { path: paths.inbox, element: page('Inbox', 'inbox.png'), ...h('Inbox', 'inbox') },
+  { path: paths.inbox, element: <InboxPage />, ...h('Inbox', 'inbox') },
   { path: paths.today, element: <TodayPage />, ...h('Today', 'today') },
-  // { path: paths.upcoming, element: <UpcomingPage />, ...h('Upcoming', 'upcoming') },
-  { path: paths.upcoming, element: page('Upcoming', 'upcoming.png'), ...h('Upcoming', 'upcoming') },
+  { path: paths.upcoming, element: <UpcomingPage />, ...h('Upcoming', 'upcoming') },
   { path: paths.taskNew, element: <AddTaskPage />, ...h('Add task', 'today', { immersive: true }) },
-  // {
-    //   path: paths.taskEdit(),
-    //   element: <EditTaskPage />,
-    //   ...h('Edit task', 'today', { immersive: true }),
-    // },
-  { path: paths.taskEdit(), element: page('Edit task', 'today.png · mobile'), ...h('Edit task', 'today') },
+  {
+      path: paths.taskEdit(),
+      element: <EditTaskPage />,
+      ...h('Edit task', 'today', { immersive: true }),
+    },
   {
     path: paths.completed,
     element: page(
