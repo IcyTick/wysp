@@ -1,0 +1,55 @@
+{
+  "name": "wysp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "WYSP \u2014 a little light for what's next. TypeScript monorepo (web + api + shared).",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22",
+    "pnpm": ">=10"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @wysp/web --filter @wysp/api dev",
+    "dev:web": "pnpm --filter @wysp/web dev",
+    "dev:api": "pnpm --filter @wysp/api dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm --filter @wysp/shared build && pnpm -r typecheck",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "pnpm --filter @wysp/shared build && pnpm --filter @wysp/api test",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm build",
+    "db:up": "docker compose up -d --wait postgres",
+    "db:generate": "pnpm --filter @wysp/api prisma:generate",
+    "db:migrate": "pnpm --filter @wysp/api prisma:migrate",
+    "db:studio": "pnpm --filter @wysp/api prisma:studio",
+    "db:deploy": "pnpm --filter @wysp/api prisma:deploy",
+    "db:status": "pnpm --filter @wysp/api prisma:status",
+    "db:seed": "pnpm --filter @wysp/api db:seed",
+    "db:reset": "pnpm --filter @wysp/api exec prisma migrate reset --force",
+    "db:check-drift": "pnpm --filter @wysp/api db:check-drift",
+    "db:down": "docker compose down"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "eslint": "^9.39.0",
+    "eslint-config-prettier": "^10.1.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-refresh": "^0.4.20",
+    "globals": "^16.0.0",
+    "prettier": "^3.6.0",
+    "prettier-plugin-tailwindcss": "^0.6.14",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.46.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@nestjs/core",
+      "@prisma/client",
+      "@prisma/engines",
+      "esbuild",
+      "prisma"
+    ]
+  }
+}

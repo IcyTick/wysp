@@ -1,0 +1,382 @@
+import { HttpStatus, Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import { TASK_LIMITS, type Paginated, type TagDto, type TaskDto } from '@wysp/shared';
+import { ApiException } from '../../common/api-exception';
+import { parseDate, parseTime, todayIn } from '../../common/dates';
+import { PrismaService } from '../../prisma/prisma.service';
+import type { SessionUser } from '../auth/auth.types';
+import { AccessService } from '../authorization/access.service';
+import {
+  canAssignTask,
+  canCreateTask,
+  canDeleteTask,
+  canToggleSubtask,
+  canUpdateTask,
+} from '../authorization/policies';
+import type {
+  CreateTaskDto,
+  ListTasksQueryDto,
+  SubtaskCreateDto,
+  SubtaskUpdateDto,
+  UpdateTaskDto,
+} from './dto/task.dto';
+import { buildTaskOrderBy, buildTaskWhere } from './task-query';
+import { taskInclude, toTaskDto } from './task.mapper';
+
+const UNDELETE_WINDOW_MS = 7 * 86_400_000;
+
+const fieldError = (field: string, message: string) =>
+  new ApiException(
+    HttpStatus.BAD_REQUEST,
+    'VALIDATION_FAILED',
+    'Some fields need your attention.',
+    [{ field, messages: [message] }],
+  );
+
+/** Strip a leading "#", collapse spaces; the slug is the case-insensitive identity of a tag. */
+const normaliseTag = (raw: string) => {
+  const name = raw.replace(/^#+/, '').trim().replace(/\s+/g, ' ');
+  return { name, slug: name.toLowerCase() };
+};
+
+@Injectable()
+export class TasksService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: AccessService,
+  ) {}
+
+  // ───────────────────────────── queries ─────────────────────────────
+
+  async list(user: SessionUser, q: ListTasksQueryDto): Promise<Paginated<TaskDto>> {
+    const groupId = q.groupId ?? (await this.access.personalWorkspaceId(user.id));
+    await this.access.require(user.id, groupId);
+
+    const today = q.today ?? (await this.todayFor(user.id));
+    const page = q.page ?? 1;
+    const pageSize = q.pageSize ?? TASK_LIMITS.pageSizeDefault;
+    const where = buildTaskWhere(q, groupId, user.id, today);
+
+    const [total, rows] = await this.prisma.$transaction([
+      this.prisma.task.count({ where }),
+      this.prisma.task.findMany({
+        where,
+        orderBy: buildTaskOrderBy(q.sort, q.order),
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: taskInclude,
+      }),
+    ]);
+    return { items: rows.map(toTaskDto), total, page, pageSize, hasMore: page * pageSize < total };
+  }
+
+  async get(user: SessionUser, id: string): Promise<TaskDto> {
+    const task = await this.findActive(id);
+    await this.access.require(user.id, task.groupId);
+    return this.load(id);
+  }
+
+  async listTags(user: SessionUser, groupId?: string): Promise<TagDto[]> {
+    const gid = groupId ?? (await this.access.personalWorkspaceId(user.id));
+    await this.access.require(user.id, gid);
+    const tags = await this.prisma.tag.findMany({
+      where: { groupId: gid },
+      orderBy: { name: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        _count: { select: { tasks: { where: { task: { deletedAt: null } } } } },
+      },
+    });
+    return tags.map((t) => ({ id: t.id, name: t.name, slug: t.slug, taskCount: t._count.tasks }));
+  }
+
+  // ───────────────────────────── commands ─────────────────────────────
+
+  async create(user: SessionUser, dto: CreateTaskDto): Promise<TaskDto> {
+    const groupId = dto.groupId ?? (await this.access.personalWorkspaceId(user.id));
+    const m = await this.access.require(user.id, groupId);
+    if (!canCreateTask(m))
+      throw ApiException.forbidden('Only group admins can add tasks in this group.');
+    if (dto.dueTime && !dto.dueDate) throw fieldError('dueTime', 'Add a due date to set a time.');
+    await this.checkReferences(m, groupId, dto);
+
+    const status = dto.status ?? 'TODO';
+    const id = await this.prisma.$transaction(async (tx) => {
+      const task = await tx.task.create({
+        data: {
+          groupId,
+          creatorId: user.id,
+          title: dto.title,
+          description: dto.description?.trim() || null,
+          status,
+          priority: dto.priority ?? 'MEDIUM',
+          dueDate: dto.dueDate ? parseDate(dto.dueDate) : null,
+          dueTime: dto.dueDate && dto.dueTime ? parseTime(dto.dueTime) : null,
+          category: dto.category || null,
+          projectId: dto.projectId ?? null,
+          assigneeId: dto.assigneeId ?? null,
+          completedAt: status === 'DONE' ? new Date() : null,
+        },
+      });
+      if (dto.subtasks?.length) {
+        await tx.subtask.createMany({
+          data: dto.subtasks.map((title, position) => ({ taskId: task.id, title, position })),
+        });
+      }
+      if (dto.tags?.length) await this.setTags(tx, groupId, task.id, dto.tags);
+      return task.id;
+    });
+    return this.load(id);
+  }
+
+  async update(user: SessionUser, id: string, dto: UpdateTaskDto): Promise<TaskDto> {
+    const task = await this.findActive(id);
+    const m = await this.access.require(user.id, task.groupId);
+
+    const changed = (Object.keys(dto) as (keyof UpdateTaskDto)[]).filter(
+      (k) => dto[k] !== undefined,
+    );
+    if (changed.length === 0) return this.load(id);
+    if (!canUpdateTask(m, task, changed)) {
+      throw ApiException.forbidden(
+        m.role === 'MEMBER'
+          ? 'Members can only update the status of tasks assigned to them.'
+          : 'You can’t change this task.',
+      );
+    }
+    await this.checkReferences(m, task.groupId, dto);
+
+    const data: Prisma.TaskUncheckedUpdateInput = {};
+    if (dto.title !== undefined) data.title = dto.title;
+    if (dto.description !== undefined) data.description = dto.description?.trim() || null;
+    if (dto.priority !== undefined) data.priority = dto.priority;
+    if (dto.category !== undefined) data.category = dto.category || null;
+    if (dto.projectId !== undefined) data.projectId = dto.projectId;
+    if (dto.assigneeId !== undefined) data.assigneeId = dto.assigneeId;
+    if (dto.status !== undefined) {
+      data.status = dto.status;
+      data.completedAt =
+        dto.status === 'DONE'
+          ? task.status === 'DONE' && task.completedAt
+            ? task.completedAt
+            : new Date()
+          : null;
+    }
+    if (dto.dueDate !== undefined) {
+      data.dueDate = dto.dueDate ? parseDate(dto.dueDate) : null;
+      if (!dto.dueDate) data.dueTime = null; // a time without a date is meaningless
+    }
+    if (dto.dueTime !== undefined && (dto.dueDate !== null || dto.dueDate === undefined)) {
+      const finalDate = dto.dueDate !== undefined ? dto.dueDate : task.dueDate;
+      if (dto.dueTime && !finalDate) throw fieldError('dueTime', 'Add a due date to set a time.');
+      data.dueTime = dto.dueTime ? parseTime(dto.dueTime) : null;
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      if (Object.keys(data).length) await tx.task.update({ where: { id }, data });
+      if (dto.tags !== undefined) await this.setTags(tx, task.groupId, id, dto.tags);
+    });
+    return this.load(id);
+  }
+
+  complete(user: SessionUser, id: string) {
+    return this.update(user, id, { status: 'DONE' });
+  }
+
+  /** Reopen a completed task (Completed → "Restore"). */
+  restore(user: SessionUser, id: string) {
+    return this.update(user, id, { status: 'TODO' });
+  }
+
+  async remove(user: SessionUser, id: string): Promise<void> {
+    const task = await this.findActive(id);
+    const m = await this.access.require(user.id, task.groupId);
+    if (!canDeleteTask(m)) throw ApiException.forbidden('Only group admins can delete tasks.');
+    await this.prisma.task.update({ where: { id }, data: { deletedAt: new Date() } });
+  }
+
+  /** "Undo" for delete. Possible for 7 days (a scheduled purge removes older rows later). */
+  async undelete(user: SessionUser, id: string): Promise<TaskDto> {
+    const task = await this.prisma.task.findFirst({
+      where: { id },
+      select: { id: true, groupId: true, deletedAt: true },
+    });
+    if (!task) throw ApiException.notFound();
+    const m = await this.access.require(user.id, task.groupId);
+    if (!canDeleteTask(m))
+      throw ApiException.forbidden('Only group admins can restore deleted tasks.');
+    if (task.deletedAt) {
+      if (Date.now() - task.deletedAt.getTime() > UNDELETE_WINDOW_MS)
+        throw ApiException.notFound('This task can no longer be restored.');
+      await this.prisma.task.update({ where: { id }, data: { deletedAt: null } });
+    }
+    return this.load(id);
+  }
+
+  // ───────────────────────────── subtasks ─────────────────────────────
+
+  async addSubtask(user: SessionUser, taskId: string, dto: SubtaskCreateDto): Promise<TaskDto> {
+    const { task, m } = await this.forWrite(user, taskId);
+    if (!canUpdateTask(m, task, ['subtasks']))
+      throw ApiException.forbidden('Only group admins can change small steps.');
+    const agg = await this.prisma.subtask.aggregate({
+      where: { taskId },
+      _count: true,
+      _max: { position: true },
+    });
+    if (agg._count >= TASK_LIMITS.subtasksPerTask)
+      throw fieldError(
+        'title',
+        `A task can have up to ${TASK_LIMITS.subtasksPerTask} small steps.`,
+      );
+    await this.prisma.subtask.create({
+      data: { taskId, title: dto.title, position: (agg._max.position ?? -1) + 1 },
+    });
+    return this.load(taskId);
+  }
+
+  async updateSubtask(
+    user: SessionUser,
+    taskId: string,
+    subtaskId: string,
+    dto: SubtaskUpdateDto,
+  ): Promise<TaskDto> {
+    const { task, m } = await this.forWrite(user, taskId);
+    const sub = await this.prisma.subtask.findFirst({ where: { id: subtaskId, taskId } });
+    if (!sub) throw ApiException.notFound();
+
+    const onlyDone =
+      dto.done !== undefined && dto.title === undefined && dto.position === undefined;
+    const allowed = onlyDone ? canToggleSubtask(m, task) : canUpdateTask(m, task, ['subtasks']);
+    if (!allowed)
+      throw ApiException.forbidden(
+        onlyDone
+          ? 'You can tick steps on tasks assigned to you.'
+          : 'Only group admins can change small steps.',
+      );
+
+    const data: Prisma.SubtaskUncheckedUpdateInput = {};
+    if (dto.title !== undefined) data.title = dto.title;
+    if (dto.done !== undefined && dto.done !== sub.done) {
+      data.done = dto.done;
+      data.completedAt = dto.done ? new Date() : null;
+    }
+    await this.prisma.$transaction(async (tx) => {
+      if (Object.keys(data).length) await tx.subtask.update({ where: { id: subtaskId }, data });
+      if (dto.position !== undefined) {
+        // Move to `position` and renumber 0..n-1 so ordering is always total (no ties).
+        const all = await tx.subtask.findMany({
+          where: { taskId },
+          orderBy: [{ position: 'asc' }, { id: 'asc' }],
+          select: { id: true },
+        });
+        const ids = all.map((s) => s.id).filter((x) => x !== subtaskId);
+        ids.splice(Math.min(dto.position, ids.length), 0, subtaskId);
+        for (const [i, id] of ids.entries())
+          await tx.subtask.update({ where: { id }, data: { position: i } });
+      }
+    });
+    return this.load(taskId);
+  }
+
+  async removeSubtask(user: SessionUser, taskId: string, subtaskId: string): Promise<TaskDto> {
+    const { task, m } = await this.forWrite(user, taskId);
+    if (!canUpdateTask(m, task, ['subtasks']))
+      throw ApiException.forbidden('Only group admins can change small steps.');
+    const res = await this.prisma.subtask.deleteMany({ where: { id: subtaskId, taskId } });
+    if (res.count === 0) throw ApiException.notFound();
+    return this.load(taskId);
+  }
+
+  // ───────────────────────────── helpers ─────────────────────────────
+
+  private async todayFor(userId: string): Promise<string> {
+    const s = await this.prisma.userSettings.findUnique({
+      where: { userId },
+      select: { timeZone: true },
+    });
+    return todayIn(s?.timeZone ?? 'UTC');
+  }
+
+  private async findActive(id: string) {
+    const task = await this.prisma.task.findFirst({
+      where: { id, deletedAt: null },
+      select: {
+        id: true,
+        groupId: true,
+        assigneeId: true,
+        status: true,
+        completedAt: true,
+        dueDate: true,
+      },
+    });
+    if (!task) throw ApiException.notFound('We couldn’t find that task.');
+    return task;
+  }
+
+  private async forWrite(user: SessionUser, taskId: string) {
+    const task = await this.findActive(taskId);
+    const m = await this.access.require(user.id, task.groupId);
+    return { task, m };
+  }
+
+  private async load(id: string): Promise<TaskDto> {
+    const row = await this.prisma.task.findFirstOrThrow({ where: { id }, include: taskInclude });
+    return toTaskDto(row);
+  }
+
+  /** Friendly validation for references the database would also reject (composite FKs are the safety net). */
+  private async checkReferences(
+    m: Parameters<typeof canAssignTask>[0],
+    groupId: string,
+    dto: { projectId?: string | null; assigneeId?: string | null },
+  ) {
+    if (dto.projectId) {
+      const p = await this.prisma.project.findFirst({
+        where: { id: dto.projectId, groupId },
+        select: { id: true },
+      });
+      if (!p) throw fieldError('projectId', 'That project isn’t available in this workspace.');
+    }
+    if (dto.assigneeId) {
+      if (!canAssignTask(m)) throw ApiException.forbidden('Only group admins can assign tasks.');
+      const mem = await this.prisma.groupMember.findUnique({
+        where: { groupId_userId: { groupId, userId: dto.assigneeId } },
+        select: { userId: true },
+      });
+      if (!mem) throw fieldError('assigneeId', 'Assign tasks to members of this group.');
+    }
+  }
+
+  /** Replace a task's tags with `names` (creating missing tags in the workspace). */
+  private async setTags(
+    tx: Prisma.TransactionClient,
+    groupId: string,
+    taskId: string,
+    names: string[],
+  ) {
+    const unique = new Map<string, string>();
+    for (const raw of names) {
+      const { name, slug } = normaliseTag(raw);
+      if (slug && name.length <= TASK_LIMITS.tagMax && !unique.has(slug)) unique.set(slug, name);
+    }
+    const ids: string[] = [];
+    for (const [slug, name] of unique) {
+      const tag = await tx.tag.upsert({
+        where: { groupId_slug: { groupId, slug } },
+        create: { groupId, name, slug },
+        update: {},
+        select: { id: true },
+      });
+      ids.push(tag.id);
+    }
+    await tx.taskTag.deleteMany({ where: { taskId, tagId: { notIn: ids } } });
+    if (ids.length)
+      await tx.taskTag.createMany({
+        data: ids.map((tagId) => ({ taskId, tagId, groupId })),
+        skipDuplicates: true,
+      });
+  }
+}

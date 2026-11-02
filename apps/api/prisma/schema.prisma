@@ -1,0 +1,301 @@
+// WYSP — relational data model.  Design rationale: docs/06-backend-foundation.md
+//
+// Core idea: every task/project/tag lives in exactly one WORKSPACE, and a workspace is a `Group`.
+//   • Personal workspace = a Group with `personalOwnerId` set (exactly one per user, created at sign-up).
+//   • Shared group       = a Group with `personalOwnerId` NULL, many members, roles ADMIN | MEMBER.
+// Access control therefore reduces to one question everywhere: "what is this user's GroupMember row?".
+// Cross-workspace integrity (a task can only point at its own workspace's project/tags, and an
+// assignee must be a member) is enforced by COMPOSITE FOREIGN KEYS, not only by application code.
+// Guest tasks are device-local (see Components sheet data contracts) and never reach this database.
+//
+// Constraints Prisma cannot express (CHECKs) live in prisma/migrations/*_integrity_checks.
+
+generator client {
+  provider   = "prisma-client-js"
+  // Rust-free client: queries run through the `pg` driver adapter (see src/prisma/prisma.service.ts).
+  // No query-engine binary to ship; `prisma migrate` still uses Prisma's schema engine on dev machines.
+  engineType = "client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── enums ─────────────────────────────
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+enum Priority {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum GroupRole {
+  ADMIN
+  MEMBER
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  REVOKED
+}
+
+enum ThemePreference {
+  LIGHT
+  DARK
+  SYSTEM
+}
+
+enum ProjectColor {
+  LAVENDER
+  CYAN
+  AMBER
+  MINT
+}
+
+enum ProjectStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+// ───────────────────────────── identity ─────────────────────────────
+
+model User {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Always stored lower-cased (CHECK in integrity migration) so uniqueness is case-insensitive.
+  email        String   @unique
+  name         String   @db.VarChar(80)
+  /// argon2id PHC string. Never returned by the API.
+  passwordHash String
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  settings          UserSettings?
+  sessions          Session[]
+  passwordResets    PasswordResetToken[]
+  personalWorkspace Group?               @relation("PersonalWorkspace")
+  createdGroups     Group[]              @relation("GroupCreator")
+  memberships       GroupMember[]
+  invitationsSent   GroupInvitation[]
+  createdProjects   Project[]
+  createdTasks      Task[]               @relation("TaskCreator")
+}
+
+/// Settings screen: appearance, notifications, comfort & accessibility.
+model UserSettings {
+  userId            String          @id @db.Uuid
+  theme             ThemePreference @default(DARK)
+  dueReminders      Boolean         @default(true)
+  groupAssignments  Boolean         @default(true)
+  reduceMotion      Boolean         @default(false)
+  alwaysShowFocus   Boolean         @default(true)
+  keyboardShortcuts Boolean         @default(true)
+  /// IANA zone (e.g. "Europe/Berlin"); used to decide what is "overdue/today" for date-only values.
+  timeZone          String          @default("UTC") @db.VarChar(64)
+  updatedAt         DateTime        @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Opaque server-side session. The cookie holds a random token; only its SHA-256 is stored.
+model Session {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @db.Uuid
+  tokenHash  String    @unique
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  lastUsedAt DateTime  @default(now()) @db.Timestamptz(3)
+  /// Rolling idle expiry (extended on use), capped by createdAt + absolute lifetime in code.
+  expiresAt  DateTime  @db.Timestamptz(3)
+  revokedAt  DateTime? @db.Timestamptz(3)
+  userAgent  String?   @db.VarChar(255)
+  ip         String?   @db.VarChar(64)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ───────────────────────────── workspaces ─────────────────────────────
+
+model Group {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String   @db.VarChar(80)
+  description String?  @db.VarChar(500)
+  /// Non-NULL ⇒ this is that user's PERSONAL workspace (UNIQUE ⇒ at most one per user).
+  personalOwnerId String? @unique @db.Uuid
+  createdById String?  @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  personalOwner User?  @relation("PersonalWorkspace", fields: [personalOwnerId], references: [id], onDelete: Cascade)
+  createdBy     User?  @relation("GroupCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  members     GroupMember[]
+  invitations GroupInvitation[]
+  projects    Project[]
+  tasks       Task[]
+  tags        Tag[]
+}
+
+model GroupMember {
+  groupId  String    @db.Uuid
+  userId   String    @db.Uuid
+  role     GroupRole @default(MEMBER)
+  joinedAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Tasks assigned to this member. NoAction: unassign tasks before removing a member (service rule).
+  assignedTasks Task[] @relation("TaskAssignee")
+
+  @@id([groupId, userId])
+  @@index([userId])
+}
+
+/// One row per (group, email); re-inviting resets the row to PENDING with a fresh token.
+model GroupInvitation {
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  groupId     String           @db.Uuid
+  /// Lower-cased (CHECK).
+  email       String
+  role        GroupRole        @default(MEMBER)
+  status      InvitationStatus @default(PENDING)
+  tokenHash   String           @unique
+  invitedById String           @db.Uuid
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  expiresAt   DateTime         @db.Timestamptz(3)
+  respondedAt DateTime?        @db.Timestamptz(3)
+
+  group     Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  invitedBy User  @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, email])
+  @@index([email, status])
+  @@index([groupId, status])
+}
+
+// ───────────────────────────── work ─────────────────────────────
+
+model Project {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  groupId     String        @db.Uuid
+  /// 1–80 chars ("Required · 1–80 characters"); unique per workspace ("already in use").
+  name        String        @db.VarChar(80)
+  description String?       @db.VarChar(500)
+  color       ProjectColor  @default(LAVENDER)
+  status      ProjectStatus @default(ACTIVE)
+  createdById String?       @db.Uuid
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
+
+  group     Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  tasks     Task[]
+
+  @@unique([groupId, name])
+  /// Target of Task's composite FK (guarantees a task's project is in the task's workspace).
+  @@unique([id, groupId])
+  @@index([groupId, status])
+}
+
+/// A project-less task is in the Inbox (ProjectSelector lists "Inbox" beside named projects).
+model Task {
+  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  groupId     String     @db.Uuid
+  projectId   String?    @db.Uuid
+  /// NULL once the creator's account is deleted: tasks in shared workspaces outlive their author.
+  creatorId   String?    @db.Uuid
+  assigneeId  String?    @db.Uuid
+  title       String     @db.VarChar(200)
+  description String?    @db.Text
+  status      TaskStatus @default(TODO)
+  priority    Priority   @default(MEDIUM)
+  /// Floating calendar date + optional wall-clock time (no time zone): "due 10:00" means 10:00 for
+  /// whoever looks. Overdue/today are computed in the viewer's time zone (UserSettings.timeZone).
+  dueDate     DateTime?  @db.Date
+  dueTime     DateTime?  @db.Time(0)
+  category    String?    @db.VarChar(80)
+  /// Set iff status = DONE (CHECK).
+  completedAt DateTime?  @db.Timestamptz(3)
+  /// Soft delete: non-NULL ⇒ hidden everywhere and restorable (Undo). Purged by a scheduled job later.
+  deletedAt   DateTime?  @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @db.Timestamptz(3)
+
+  group    Group        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  creator  User?        @relation("TaskCreator", fields: [creatorId], references: [id], onDelete: SetNull)
+  /// Composite FKs: same-workspace project, and assignee must be a MEMBER of the task's workspace.
+  project  Project?     @relation(fields: [projectId, groupId], references: [id, groupId], onDelete: NoAction)
+  assignee GroupMember? @relation("TaskAssignee", fields: [groupId, assigneeId], references: [groupId, userId], onDelete: NoAction)
+  subtasks Subtask[]
+  tags     TaskTag[]
+
+  @@unique([id, groupId])
+  @@index([groupId, status, dueDate])
+  @@index([groupId, projectId])
+  @@index([assigneeId, status])
+  @@index([creatorId])
+  @@index([deletedAt])
+}
+
+model Subtask {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taskId      String    @db.Uuid
+  title       String    @db.VarChar(200)
+  done        Boolean   @default(false)
+  position    Int       @default(0)
+  completedAt DateTime? @db.Timestamptz(3)
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, position])
+}
+
+/// "#Design" tags. `slug` is the lower-cased key so "Design"/"design" are the same tag.
+model Tag {
+  id      String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  groupId String @db.Uuid
+  name    String @db.VarChar(40)
+  slug    String @db.VarChar(40)
+
+  group Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  tasks TaskTag[]
+
+  @@unique([groupId, slug])
+  @@unique([id, groupId])
+}
+
+/// Join table carrying groupId so BOTH sides are forced into the same workspace by composite FKs.
+model TaskTag {
+  taskId  String @db.Uuid
+  tagId   String @db.Uuid
+  groupId String @db.Uuid
+
+  task Task @relation(fields: [taskId, groupId], references: [id, groupId], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId, groupId], references: [id, groupId], onDelete: Cascade)
+
+  @@id([taskId, tagId])
+  @@index([tagId])
+}

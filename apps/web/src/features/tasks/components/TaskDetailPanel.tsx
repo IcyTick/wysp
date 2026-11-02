@@ -1,0 +1,164 @@
+import { useState } from 'react';
+import { PRIORITY, TASK_STATUS, type Priority, type TaskStatus } from '@wysp/shared';
+import { cn } from '@/shared/lib/cn';
+import { formatMedium } from '@/shared/lib/dates';
+import {
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  ErrorState,
+  IconButton,
+  SegmentedControl,
+  Skeleton,
+} from '@/shared/ui';
+import { ApiError } from '@/shared/api/client';
+import { useTask } from '../hooks/queries';
+import { useTaskActions } from '../hooks/useTaskActions';
+import { PRIORITY_LABEL, TASK_STATUS_LABEL, isDone, projectTone } from '../lib/display';
+import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
+import { SubtaskList } from './SubtaskList';
+
+/** The 400px panel (≥1280) / bottom sheet (below): same component, same controls. */
+export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: () => void }) {
+  const { data: task, isPending, isError, error, refetch } = useTask(taskId);
+  const actions = useTaskActions();
+  const [confirm, setConfirm] = useState(false);
+
+  if (isPending) {
+    return (
+      <Card padding="lg" aria-busy="true" data-testid="detail-loading">
+        <Skeleton className="h-3 w-24" />
+        <Skeleton className="mt-4 h-7 w-4/5" />
+        <Skeleton className="mt-6 h-16 w-full" />
+      </Card>
+    );
+  }
+  if (isError) {
+    const gone = error instanceof ApiError && error.status === 404;
+    return (
+      <ErrorState
+        title={gone ? 'This task is gone.' : 'Couldn’t load this task.'}
+        message={gone ? 'It may have been deleted.' : undefined}
+        onRetry={gone ? onClose : () => void refetch()}
+      />
+    );
+  }
+
+  const done = isDone(task);
+  return (
+    <Card
+      padding="lg"
+      data-testid="task-detail"
+      className="in-[dialog]:border-0 in-[dialog]:bg-transparent in-[dialog]:p-0 flex flex-col gap-5"
+    >
+      <div className="in-[dialog]:hidden flex items-center justify-between">
+        <p className="text-caption text-link uppercase tracking-[0.04em]">Task details</p>
+        <IconButton
+          icon="close"
+          label="Close details"
+          variant="ghost"
+          tooltip={false}
+          className="-mr-2 size-9 max-xl:hidden"
+          onClick={onClose}
+        />
+      </div>
+      <div className="flex items-start gap-3">
+        <Checkbox
+          shape="circle"
+          className="mt-2"
+          checked={done}
+          onChange={() => actions.toggleDone(task)}
+          aria-label={done ? 'Mark as not done' : 'Mark as done'}
+        />
+        <h2
+          className={cn(
+            'text-title break-words font-normal',
+            done && 'text-ink-muted line-through',
+          )}
+        >
+          {task.title}
+        </h2>
+      </div>
+      {task.description ? (
+        <p className="text-body text-ink-muted whitespace-pre-wrap">{task.description}</p>
+      ) : null}
+
+      <dl className="text-body divide-line border-line divide-y border-y">
+        <Row label="Project">
+          <span className={task.project ? projectTone[task.project.color] : 'text-ink-muted'}>
+            {task.project ? `• ${task.project.name}` : 'Inbox'}
+            {task.project?.status === 'ARCHIVED' ? ' (archived)' : ''}
+          </span>
+        </Row>
+        <Row label="Due">
+          {task.dueDate ? (
+            `${formatMedium(task.dueDate)}${task.dueTime ? ` · ${task.dueTime}` : ''}`
+          ) : (
+            <span className="text-ink-muted">No date</span>
+          )}
+        </Row>
+        <Row label="Status">
+          <SegmentedControl
+            compact
+            label="Status"
+            value={task.status}
+            onChange={(s: TaskStatus) =>
+              s === 'DONE' && !done ? actions.toggleDone(task) : actions.setStatus(task, s)
+            }
+            options={TASK_STATUS.map((s) => ({ value: s, label: TASK_STATUS_LABEL[s] }))}
+          />
+        </Row>
+        <Row label="Priority">
+          <SegmentedControl
+            compact
+            label="Priority"
+            value={task.priority}
+            onChange={(p: Priority) => actions.setPriority(task, p)}
+            options={PRIORITY.map((p) => ({
+              value: p,
+              label: PRIORITY_LABEL[p],
+            }))}
+          />
+        </Row>
+        {task.category ? <Row label="Category">{task.category}</Row> : null}
+      </dl>
+
+      {task.tags.length ? (
+        <div className="flex flex-wrap gap-2">
+          {task.tags.map((t) => (
+            <Badge key={t.id} variant="primary" icon="tag">
+              {t.name}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+
+      <SubtaskList task={task} />
+
+      <div className="flex gap-3">
+        <Button className="flex-1" leadingIcon="edit" onClick={() => actions.edit(task)}>
+          Edit task
+        </Button>
+        <Button variant="danger" leadingIcon="delete" onClick={() => setConfirm(true)}>
+          Delete
+        </Button>
+      </div>
+      <ConfirmDeleteDialog
+        task={task}
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        onConfirm={() => actions.deleteTask(task, onClose)}
+      />
+    </Card>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-4 py-2">
+      <dt className="text-ink-muted">{label}</dt>
+      <dd className="m-0 text-right">{children}</dd>
+    </div>
+  );
+}

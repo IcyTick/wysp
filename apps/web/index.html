@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="description" content="WYSP — a little light for what's next." />
+    <title>WYSP</title>
+    <script>
+      // Apply stored theme before first paint (avoids flash). Mirrors stores/ui.store.ts.
+      try {
+        var p = JSON.parse(localStorage.getItem('wysp-ui') || '{}').state?.theme || 'dark';
+        var dark =
+          p === 'dark' || (p === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
