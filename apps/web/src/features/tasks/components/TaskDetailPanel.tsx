@@ -13,6 +13,7 @@ import {
   Skeleton,
 } from '@/shared/ui';
 import { ApiError } from '@/shared/api/client';
+import { useTaskAccess } from '@/features/groups/hooks/useWorkspaceRole';
 import { useTask } from '../hooks/queries';
 import { useTaskActions } from '../hooks/useTaskActions';
 import { PRIORITY_LABEL, TASK_STATUS_LABEL, isDone, projectTone } from '../lib/display';
@@ -24,6 +25,7 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
   const { data: task, isPending, isError, error, refetch } = useTask(taskId);
   const actions = useTaskActions();
   const [confirm, setConfirm] = useState(false);
+  const access = useTaskAccess({ groupId: task?.groupId, assigneeId: task?.assigneeId });
 
   if (isPending) {
     return (
@@ -99,27 +101,35 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
           )}
         </Row>
         <Row label="Status">
-          <SegmentedControl
-            compact
-            label="Status"
-            value={task.status}
-            onChange={(s: TaskStatus) =>
-              s === 'DONE' && !done ? actions.toggleDone(task) : actions.setStatus(task, s)
-            }
-            options={TASK_STATUS.map((s) => ({ value: s, label: TASK_STATUS_LABEL[s] }))}
-          />
+          {access.canChangeStatus ? (
+            <SegmentedControl
+              compact
+              label="Status"
+              value={task.status}
+              onChange={(s: TaskStatus) =>
+                s === 'DONE' && !done ? actions.toggleDone(task) : actions.setStatus(task, s)
+              }
+              options={TASK_STATUS.map((s) => ({ value: s, label: TASK_STATUS_LABEL[s] }))}
+            />
+          ) : (
+            <span>{TASK_STATUS_LABEL[task.status]}</span>
+          )}
         </Row>
         <Row label="Priority">
-          <SegmentedControl
-            compact
-            label="Priority"
-            value={task.priority}
-            onChange={(p: Priority) => actions.setPriority(task, p)}
-            options={PRIORITY.map((p) => ({
-              value: p,
-              label: PRIORITY_LABEL[p],
-            }))}
-          />
+          {access.canEdit ? (
+            <SegmentedControl
+              compact
+              label="Priority"
+              value={task.priority}
+              onChange={(p: Priority) => actions.setPriority(task, p)}
+              options={PRIORITY.map((p) => ({
+                value: p,
+                label: PRIORITY_LABEL[p],
+              }))}
+            />
+          ) : (
+            <span>{PRIORITY_LABEL[task.priority]}</span>
+          )}
         </Row>
         {task.category ? <Row label="Category">{task.category}</Row> : null}
       </dl>
@@ -134,16 +144,24 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
         </div>
       ) : null}
 
-      <SubtaskList task={task} />
+      <SubtaskList task={task} canEdit={access.canEdit} canTick={access.canTickSubtasks} />
 
-      <div className="flex gap-3">
-        <Button className="flex-1" leadingIcon="edit" onClick={() => actions.edit(task)}>
-          Edit task
-        </Button>
-        <Button variant="danger" leadingIcon="delete" onClick={() => setConfirm(true)}>
-          Delete
-        </Button>
-      </div>
+      {access.canEdit ? (
+        <div className="flex gap-3">
+          <Button className="flex-1" leadingIcon="edit" onClick={() => actions.edit(task)}>
+            Edit task
+          </Button>
+          <Button variant="danger" leadingIcon="delete" onClick={() => setConfirm(true)}>
+            Delete
+          </Button>
+        </div>
+      ) : (
+        <p className="text-meta text-ink-muted">
+          {access.canChangeStatus
+            ? 'You can update the status and tick small steps on tasks assigned to you.'
+            : 'Only the assignee or a group admin can change this task.'}
+        </p>
+      )}
       <ConfirmDeleteDialog
         task={task}
         open={confirm}

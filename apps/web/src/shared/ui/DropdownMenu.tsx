@@ -113,7 +113,7 @@ export function DropdownMenu({
           role="menu"
           onKeyDown={onMenuKey}
           className={cn(
-            'bg-surface shadow-popover rounded-card absolute top-full z-40 mt-2 min-w-52 p-1.5 gap-0.5 flex flex-col',
+            'bg-surface shadow-popover rounded-card absolute top-full z-40 mt-2 min-w-52 p-1.5',
             align === 'end' ? 'right-0' : 'left-0',
           )}
         >
@@ -136,7 +136,7 @@ export function DropdownMenu({
               )}
             >
               {it.icon ? <Icon name={it.icon} /> : null}
-              <span className="flex-1 whitespace-nowrap">{it.label}</span>
+              <span className="flex-1">{it.label}</span>
               {it.selected ? <Icon name="check" /> : null}
             </button>
           ))}

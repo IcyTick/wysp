@@ -4,6 +4,7 @@ import { PRIORITY } from '@wysp/shared';
 import { cn } from '@/shared/lib/cn';
 import { timeAgo } from '@/shared/lib/dates';
 import { Button, Checkbox, DropdownMenu, Icon, IconButton } from '@/shared/ui';
+import { useTaskAccess } from '@/features/groups/hooks/useWorkspaceRole';
 import type { useTaskActions } from '../hooks/useTaskActions';
 import {
   PRIORITY_LABEL,
@@ -41,6 +42,7 @@ export function TaskRow({
   actions,
 }: Props) {
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const access = useTaskAccess(task);
   const done = isDone(task);
   const overdue = isOverdue(task, today);
   const meta = metaParts(task, context, today).join(' · ');
@@ -70,6 +72,7 @@ export function TaskRow({
           shape="circle"
           className="mt-0.5"
           checked={done}
+          disabled={!access.canChangeStatus}
           onChange={() => actions.toggleDone(task)}
           aria-label={done ? `Mark “${task.title}” as not done` : `Mark “${task.title}” as done`}
         />
@@ -125,7 +128,7 @@ export function TaskRow({
               <p className={task.status === 'IN_PROGRESS' ? 'text-lavender' : 'text-ink-muted'}>
                 {TASK_STATUS_LABEL[task.status]}
               </p>
-              <p className={task.priority === 'HIGH' ? 'text-lavender' : task.priority === 'MEDIUM' ? 'text-amber' : 'text-ink-muted'}>
+              <p className={task.priority === 'HIGH' ? 'text-lavender' : 'text-ink-muted'}>
                 {PRIORITY_LABEL[task.priority]}
               </p>
             </div>
@@ -156,11 +159,18 @@ export function TaskRow({
               icon: 'folderOpen',
               onSelect: () => onOpen(task),
             },
-            { key: 'edit', label: 'Edit task', icon: 'edit', onSelect: () => actions.edit(task) },
+            {
+              key: 'edit',
+              label: 'Edit task',
+              icon: 'edit',
+              disabled: !access.canEdit,
+              onSelect: () => actions.edit(task),
+            },
             {
               key: 'done',
               label: done ? 'Mark as not done' : 'Mark as done',
               icon: 'completed',
+              disabled: !access.canChangeStatus,
               onSelect: () => actions.toggleDone(task),
             },
             ...(PRIORITY as readonly Priority[]).map((p) => ({
@@ -168,6 +178,7 @@ export function TaskRow({
               label: `Priority: ${PRIORITY_LABEL[p]}`,
               icon: 'flag' as const,
               selected: task.priority === p,
+              disabled: !access.canEdit,
               onSelect: () => actions.setPriority(task, p),
             })),
             {
@@ -175,6 +186,7 @@ export function TaskRow({
               label: 'Delete task…',
               icon: 'delete',
               destructive: true,
+              disabled: !access.canDelete,
               onSelect: () => setConfirmDelete(true),
             },
           ]}

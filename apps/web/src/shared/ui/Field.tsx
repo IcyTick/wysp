@@ -19,7 +19,7 @@ interface FieldShellProps {
 }
 
 /** Label + control + helper/error text. Error is explicit text with an icon — never colour only. */
-export function FieldShell({ label, required, helper, error, id, children }: FieldShellProps) {
+function FieldShell({ label, required, helper, error, id, children }: FieldShellProps) {
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-meta text-ink-muted font-medium">
@@ -41,10 +41,10 @@ export function FieldShell({ label, required, helper, error, id, children }: Fie
   );
 }
 
-export const fieldControlClass =
+const control =
   'w-full rounded-control border bg-field text-body text-ink placeholder:text-ink-subtle transition-colors outline-none ' +
   'focus:border-focus focus:ring-1 focus:ring-focus disabled:opacity-50';
-export const fieldStateClass = (error?: string) =>
+const state = (error?: string) =>
   error ? 'border-danger' : 'border-line hover:border-line-strong';
 
 interface BaseProps {
@@ -72,8 +72,8 @@ export const TextField = forwardRef<
           aria-invalid={error ? true : undefined}
           aria-describedby={error || helper ? `${fid}-msg` : undefined}
           className={cn(
-            fieldControlClass,
-            fieldStateClass(error),
+            control,
+            state(error),
             'h-(--w-control-h) px-3.5',
             endAdornment && 'pr-20',
             className,
@@ -103,12 +103,7 @@ export const TextArea = forwardRef<
         required={required}
         aria-invalid={error ? true : undefined}
         aria-describedby={error || helper ? `${fid}-msg` : undefined}
-        className={cn(
-          fieldControlClass,
-          fieldStateClass(error),
-          'min-h-24 resize-y px-3.5 py-2.5',
-          className,
-        )}
+        className={cn(control, state(error), 'min-h-24 resize-y px-3.5 py-2.5', className)}
         {...rest}
       />
     </FieldShell>
@@ -132,8 +127,8 @@ export const Select = forwardRef<
           aria-invalid={error ? true : undefined}
           aria-describedby={error || helper ? `${fid}-msg` : undefined}
           className={cn(
-            fieldControlClass,
-            fieldStateClass(error),
+            control,
+            state(error),
             'h-(--w-control-h) appearance-none pl-3.5 pr-10',
             className,
           )}

@@ -86,8 +86,42 @@ export interface ProjectDto {
   description: string | null;
   color: ProjectColor;
   status: ProjectStatus;
+  /** non-deleted tasks that are not DONE */
   openTaskCount: number;
+  taskCount: number;
+  doneCount: number;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: { id: string; name: string } | null;
 }
+
+/** List item: the project plus up to 3 of its next open tasks (the Projects screen shows them under each heading). */
+export interface ProjectListItemDto extends ProjectDto {
+  previewTasks: TaskDto[];
+}
+
+export interface ProjectDetailDto extends ProjectDto {
+  stats: { inProgress: number; nextDueDate: string | null };
+}
+
+export interface ProjectCounts {
+  active: number;
+  archived: number;
+}
+
+export type ProjectSort = 'updated' | 'name' | 'created';
+export const PROJECT_SORT = ['updated', 'name', 'created'] as const;
+
+export const PROJECT_LIMITS = { nameMin: 1, nameMax: 80, descriptionMax: 500 } as const;
+
+export interface CreateProjectInput {
+  groupId?: string;
+  name: string;
+  description?: string | null;
+  color?: ProjectColor;
+  status?: ProjectStatus;
+}
+export type UpdateProjectInput = Partial<Omit<CreateProjectInput, 'groupId'>>;
 
 export interface TagDto extends TaskTagDto {
   taskCount: number;

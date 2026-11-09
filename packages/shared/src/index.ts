@@ -66,6 +66,9 @@ export const ERROR_CODE = [
   'CONFLICT',
   'EMAIL_TAKEN',
   'INVALID_TOKEN',
+  'LAST_ADMIN',
+  'ALREADY_MEMBER',
+  'INVITATION_EXPIRED',
   'ORIGIN_NOT_ALLOWED',
   'RATE_LIMITED',
   'INTERNAL_ERROR',
@@ -97,3 +100,4 @@ export interface ApiUser {
 }
 
 export * from './tasks';
+export * from './groups';

@@ -8,7 +8,15 @@ import { useSubtaskMutations } from '../hooks/queries';
 import { subtaskProgress } from '../lib/display';
 
 /** Small steps: progress, tick, add, delete. Each change is persisted immediately through the API. */
-export function SubtaskList({ task, canEdit = true }: { task: TaskDto; canEdit?: boolean }) {
+export function SubtaskList({
+  task,
+  canEdit = true,
+  canTick = true,
+}: {
+  task: TaskDto;
+  canEdit?: boolean;
+  canTick?: boolean;
+}) {
   const m = useSubtaskMutations(task.id);
   const toast = useToast();
   const [title, setTitle] = useState('');
@@ -38,6 +46,7 @@ export function SubtaskList({ task, canEdit = true }: { task: TaskDto; canEdit?:
           <li key={s.id} className="flex min-h-9 items-center gap-2" data-testid="subtask">
             <Checkbox
               checked={s.done}
+              disabled={!canTick}
               onChange={(e) =>
                 m.update.mutate(
                   { id: s.id, done: e.target.checked },

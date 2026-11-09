@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type MutableRefObject } from 'react';
 import { useBlocker } from 'react-router';
 import {
   PRIORITY,
@@ -10,16 +10,7 @@ import {
   type TaskStatus,
 } from '@wysp/shared';
 import { ApiError } from '@/shared/api/client';
-import {
-  Alert,
-  Button,
-  DateField,
-  Dialog,
-  Select,
-  TextArea,
-  TextField,
-  TimeField,
-} from '@/shared/ui';
+import { Alert, Button, Dialog, Select, TextArea, TextField } from '@/shared/ui';
 import { useProjects, useTags } from '../hooks/queries';
 import { PRIORITY_LABEL, TASK_STATUS_LABEL } from '../lib/display';
 import { SubtaskList } from './SubtaskList';
@@ -33,6 +24,7 @@ export interface TaskFormValues {
   dueDate: string;
   dueTime: string;
   projectId: string;
+  assigneeId: string;
   category: string;
   tags: string[];
 }
@@ -45,6 +37,7 @@ export const emptyValues = (over: Partial<TaskFormValues> = {}): TaskFormValues 
   dueDate: '',
   dueTime: '',
   projectId: '',
+  assigneeId: '',
   category: '',
   tags: [],
   ...over,
@@ -57,6 +50,7 @@ export const valuesFromTask = (t: TaskDto): TaskFormValues => ({
   dueDate: t.dueDate ?? '',
   dueTime: t.dueTime ?? '',
   projectId: t.projectId ?? '',
+  assigneeId: t.assigneeId ?? '',
   category: t.category ?? '',
   tags: t.tags.map((x) => x.name),
 });
@@ -69,6 +63,7 @@ export const toInput = (v: TaskFormValues): Omit<CreateTaskInput, 'groupId' | 's
   dueTime: v.dueDate && v.dueTime ? v.dueTime : null,
   category: v.category.trim() || null,
   projectId: v.projectId || null,
+  assigneeId: v.assigneeId || null,
   tags: v.tags,
 });
 
@@ -98,6 +93,11 @@ interface Props {
   onCancel: () => void;
   onDelete?: () => void;
   serverError?: unknown;
+  /** workspace the task belongs to (omit for the personal workspace) */
+  bypassRef?: MutableRefObject<boolean>;
+  groupId?: string;
+  /** group members to offer as assignee (admins of a shared group only) */
+  members?: { userId: string; name: string }[];
 }
 
 /**
@@ -113,19 +113,25 @@ export function TaskForm({
   onCancel,
   onDelete,
   serverError,
+  groupId,
+  members,
+  bypassRef,
 }: Props) {
   const [v, setV] = useState(initial);
   const [saved, setSaved] = useState(false);
   const savedRef = useRef(false); // read synchronously by the navigation blocker
   const [touched, setTouched] = useState(false);
-  const projects = useProjects('ACTIVE').data ?? [];
+  const projects = useProjects('ACTIVE', groupId).data ?? [];
   const archivedCurrent = task?.project?.status === 'ARCHIVED' ? task.project : null;
-  const tagSuggestions = (useTags().data ?? []).map((t) => t.name);
+  const tagSuggestions = (useTags(groupId).data ?? []).map((t) => t.name);
 
   const dirty = useMemo(() => JSON.stringify(v) !== JSON.stringify(initial), [v, initial]);
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      dirty && !savedRef.current && currentLocation.pathname !== nextLocation.pathname,
+      dirty &&
+      !savedRef.current &&
+      !bypassRef?.current &&
+      currentLocation.pathname !== nextLocation.pathname,
   );
   useEffect(() => {
     if (!dirty || saved) return;
@@ -215,18 +221,19 @@ export function TaskForm({
             </option>
           ))}
         </Select>
-        <DateField
+        <TextField
           label="Due date"
+          type="date"
           value={v.dueDate}
-          onChange={(iso) => setV((p) => ({ ...p, dueDate: iso, dueTime: iso ? p.dueTime : '' }))}
+          onChange={(e) => up('dueDate', e.target.value)}
           error={err('dueDate')}
         />
-        <TimeField
+        <TextField
           label="Due time"
+          type="time"
           value={v.dueTime}
-          onChange={(hhmm) => up('dueTime', hhmm)}
+          onChange={(e) => up('dueTime', e.target.value)}
           error={err('dueTime')}
-          disabled={!v.dueDate}
           helper={v.dueDate ? undefined : 'Pick a date first.'}
         />
         <Select
@@ -245,6 +252,22 @@ export function TaskForm({
             </option>
           ))}
         </Select>
+        {members ? (
+          <Select
+            label="Assignee"
+            value={v.assigneeId}
+            onChange={(e) => up('assigneeId', e.target.value)}
+            error={err('assigneeId')}
+            helper="Members can update the status of tasks assigned to them."
+          >
+            <option value="">Unassigned</option>
+            {members.map((m) => (
+              <option key={m.userId} value={m.userId}>
+                {m.name}
+              </option>
+            ))}
+          </Select>
+        ) : null}
         <TextField
           label="Category"
           value={v.category}

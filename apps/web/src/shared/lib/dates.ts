@@ -38,14 +38,6 @@ export const formatMid = (iso: string) => mid.format(fromISO(iso)); // Saturday,
 export const formatMonth = (ym: string) => monthTitle.format(fromISO(`${ym}-01`)); // October 2026
 export const weekdayLabel = (iso: string) => weekdayShort.format(fromISO(iso));
 
-/** Saturday-first weekday names (Sat … Fri). 2026-10-24 is a Saturday. */
-export const WEEKDAY_LABELS = Array.from({ length: 7 }, (_, i) =>
-  weekdayLabel(addDays('2026-10-24', i)),
-);
-
-/** JS getDay() Sunday=0 … Saturday=6 → Saturday-first index 0–6. */
-export const saturdayIndex = (iso: string) => (fromISO(iso).getDay() + 1) % 7;
-
 /** "Today" / "Tomorrow" / "Yesterday" or null. */
 export function relativeDay(iso: string, today: string): string | null {
   if (iso === today) return 'Today';
@@ -54,10 +46,10 @@ export function relativeDay(iso: string, today: string): string | null {
   return null;
 }
 
-/** 6×7 grid of ISO dates for a month, weeks starting Saturday. */
+/** 6×7 grid of ISO dates for a month, weeks starting Monday (as in the designs). */
 export function monthGrid(ym: string): string[][] {
   const first = fromISO(`${ym}-01`);
-  const offset = saturdayIndex(dateToISO(first));
+  const offset = (first.getDay() + 6) % 7; // Monday = 0
   const start = addDays(dateToISO(first), -offset);
   return Array.from({ length: 6 }, (_, w) =>
     Array.from({ length: 7 }, (_, d) => addDays(start, w * 7 + d)),

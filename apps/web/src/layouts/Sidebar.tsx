@@ -53,7 +53,7 @@ export function Sidebar() {
                   className={cn(
                     'rounded-control text-body flex items-center transition-colors',
                     collapsed
-                      ? 'flex-col gap-1 px-1 py-2 text-[11px] lg:h-[42px] lg:flex-row lg:gap-3 lg:px-4 lg:py-0 lg:text-sm'
+                      ? 'flex-col gap-1 px-1 py-2 text-[11px]'
                       : 'flex-col gap-1 px-1 py-2 text-[11px] lg:h-[42px] lg:flex-row lg:gap-3 lg:px-4 lg:py-0 lg:text-sm',
                     active
                       ? 'bg-nav-active text-nav-active-fg font-medium'
@@ -61,7 +61,7 @@ export function Sidebar() {
                   )}
                 >
                   <Icon name={item.icon} />
-                  <span className={cn('whitespace-nowrap', collapsed && 'hidden')}>{item.label}</span>
+                  <span>{item.label}</span>
                 </NavLink>
               </li>
             );

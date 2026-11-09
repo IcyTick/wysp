@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { TaskDto } from '@wysp/shared';
 import { cn } from '@/shared/lib/cn';
-import { formatLong, monthGrid, WEEKDAY_LABELS } from '@/shared/lib/dates';
+import { formatLong, monthGrid, weekdayLabel } from '@/shared/lib/dates';
 import { Icon } from '@/shared/ui';
 import { isDone, isOverdue, projectTone } from '../lib/display';
 
@@ -13,8 +13,17 @@ interface Props {
   onSelect: (iso: string) => void;
 }
 
+const MON = '2026-10-19'; // any Monday: used only to get the localized weekday names
+const weekdays = Array.from({ length: 7 }, (_, i) => {
+  const d = new Date(2026, 9, 19 + i);
+  return weekdayLabel(
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+  );
+});
+void MON;
+
 /**
- * Month view, Saturday-first. ≥768px: each day lists up to 2 task chips (+n more). <768px: compact numbers with
+ * Month view, Monday-first. ≥768px: each day lists up to 2 task chips (+n more). <768px: compact numbers with
  * indicators (! overdue · ✓ completed · dots for tasks) and the chosen day's tasks are listed below the grid.
  * Due-date states are never colour-only: overdue has "!", completed has ✓ and strike-through.
  */
@@ -34,7 +43,7 @@ export function CalendarGrid({ month, tasks, today, selected, onSelect }: Props)
     >
       <thead>
         <tr>
-          {WEEKDAY_LABELS.map((w) => (
+          {weekdays.map((w) => (
             <th
               key={w}
               scope="col"

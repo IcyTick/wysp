@@ -39,7 +39,6 @@ import {
   Users,
   X,
   Calendar,
-  Clock,
   KeyRound,
   LogOut,
 } from 'lucide-react';
@@ -52,8 +51,6 @@ export const icons = {
   inbox: Inbox,
   today: Sun,
   upcoming: Calendar,
-  calendar: Calendar,
-  clock: Clock,
   projects: Layers,
   groups: Users,
   completed: CircleCheck,

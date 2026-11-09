@@ -5,6 +5,13 @@ import { AuthLayout } from '@/layouts/AuthLayout';
 import { RedirectIfAuthed, RequireAuth } from '@/features/auth/components/RequireAuth';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { SignUpPage } from '@/features/auth/pages/SignUpPage';
+import { AcceptInvitationPage } from '@/features/groups/pages/AcceptInvitationPage';
+import { CreateGroupPage } from '@/features/groups/pages/CreateGroupPage';
+import { GroupsPage } from '@/features/groups/pages/GroupsPage';
+import { InviteMembersPage } from '@/features/groups/pages/InviteMembersPage';
+import { ProjectDetailPage } from '@/features/projects/pages/ProjectDetailPage';
+import { AddProjectPage, EditProjectPage } from '@/features/projects/pages/ProjectFormPages';
+import { ProjectsPage } from '@/features/projects/pages/ProjectsPage';
 import { InboxPage } from '@/features/tasks/pages/InboxPage';
 import { AddTaskPage, EditTaskPage } from '@/features/tasks/pages/TaskFormPages';
 import { TodayPage } from '@/features/tasks/pages/TodayPage';
@@ -27,7 +34,7 @@ const h = (
   extra: Partial<RouteHandle> = {},
 ): { handle: RouteHandle } => ({ handle: { title, nav, ...extra } });
 
-/** Pages built so far: Inbox, Today, Upcoming, Add/Edit task. The rest are placeholders until their phase. */
+/** Built: Inbox, Today, Upcoming, Add/Edit task, Projects (4 pages), Groups (4 pages). Others are placeholders. */
 const workspaceRoutes: RouteObject[] = [
   { path: paths.root, element: <Navigate to={paths.today} replace /> },
   { path: paths.inbox, element: <InboxPage />, ...h('Inbox', 'inbox') },
@@ -35,10 +42,35 @@ const workspaceRoutes: RouteObject[] = [
   { path: paths.upcoming, element: <UpcomingPage />, ...h('Upcoming', 'upcoming') },
   { path: paths.taskNew, element: <AddTaskPage />, ...h('Add task', 'today', { immersive: true }) },
   {
-      path: paths.taskEdit(),
-      element: <EditTaskPage />,
-      ...h('Edit task', 'today', { immersive: true }),
-    },
+    path: paths.taskEdit(),
+    element: <EditTaskPage />,
+    ...h('Edit task', 'today', { immersive: true }),
+  },
+  { path: paths.projects, element: <ProjectsPage />, ...h('Projects', 'projects') },
+  {
+    path: paths.projectNew,
+    element: <AddProjectPage />,
+    ...h('Add project', 'projects', { immersive: true }),
+  },
+  { path: paths.project(), element: <ProjectDetailPage />, ...h('Project', 'projects') },
+  {
+    path: paths.projectEdit(),
+    element: <EditProjectPage />,
+    ...h('Edit project', 'projects', { immersive: true }),
+  },
+  { path: paths.groups, element: <GroupsPage />, ...h('Groups', 'groups') },
+  {
+    path: paths.groupNew,
+    element: <CreateGroupPage />,
+    ...h('Create group', 'groups', { immersive: true }),
+  },
+  { path: paths.group(), element: <GroupsPage />, ...h('Group', 'groups') },
+  {
+    path: paths.groupInvite(),
+    element: <InviteMembersPage />,
+    ...h('Invite members', 'groups', { immersive: true }),
+  },
+  { path: paths.invitation(), element: <AcceptInvitationPage />, ...h('Invitation', 'groups') },
   {
     path: paths.completed,
     element: page(
@@ -50,34 +82,6 @@ const workspaceRoutes: RouteObject[] = [
   },
   { path: paths.search, element: page('Search', 'search.png'), ...h('Search', 'search') },
   { path: paths.more, element: page('More', 'today.png · mobile More hub'), ...h('More', 'more') },
-  { path: paths.projects, element: page('Projects', 'projects.png'), ...h('Projects', 'projects') },
-  {
-    path: paths.projectNew,
-    element: page('Add project', 'projects.png'),
-    ...h('Add project', 'projects'),
-  },
-  {
-    path: paths.project(),
-    element: page('Project', 'projects.png · detail'),
-    ...h('Project', 'projects'),
-  },
-  {
-    path: paths.projectEdit(),
-    element: page('Edit project', 'projects.png'),
-    ...h('Edit project', 'projects'),
-  },
-  { path: paths.groups, element: page('Groups', 'groups.png'), ...h('Groups', 'groups') },
-  {
-    path: paths.groupNew,
-    element: page('Create group', 'groups.png'),
-    ...h('Create group', 'groups'),
-  },
-  { path: paths.group(), element: page('Group', 'groups.png · detail'), ...h('Group', 'groups') },
-  {
-    path: paths.groupInvite(),
-    element: page('Invite members', 'groups.png'),
-    ...h('Invite members', 'groups'),
-  },
   {
     path: paths.settings,
     element: page(

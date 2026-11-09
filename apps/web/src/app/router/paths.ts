@@ -35,6 +35,8 @@ export const paths = {
   group: (groupId = ':groupId') => `/groups/${groupId}`,
   groupInvite: (groupId = ':groupId') => `/groups/${groupId}/invite`,
 
+  invitation: (token = ':token') => `/invitations/${token}`,
+
   settings: '/settings',
   settingsProfile: '/settings/profile',
   settingsNotifications: '/settings/notifications',

@@ -627,7 +627,7 @@ describe('tasks API', () => {
         ((await api(jamie).get(`/projects${s}`)).body as { name: string }[]).map((p) => p.name);
       expect(await names('')).toEqual(['Active one']); // default = Active
       expect(await names('?status=ARCHIVED')).toEqual(['Old one']);
-      expect(await names('?status=ALL')).toEqual(['Active one', 'Old one']);
+      expect(await names('?status=ALL&sort=name')).toEqual(['Active one', 'Old one']);
       expect((await api(jamie).get('/projects')).body[0].openTaskCount).toBe(1);
       expect((await api(jamie).get('/projects?status=NOPE')).status).toBe(400);
       expect((await api(maya).get(`/projects?groupId=${jamie.ws}`)).status).toBe(404);

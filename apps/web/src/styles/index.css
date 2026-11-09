@@ -35,6 +35,7 @@
   --w-accent: #08647b; /* switch-on, checked controls on light surfaces */
   --w-focus: #08647b;
   --w-lavender: #6a55d6;
+  --w-mint: #1a8f6e;
   --w-amber: #8a5d00;
   --w-danger: #b4233c;
   --w-danger-bg: #fdeff1;
@@ -90,6 +91,7 @@
   --w-accent: #8debff;
   --w-focus: #8debff;
   --w-lavender: #b8a5ff;
+  --w-mint: #7ee7c5;
   --w-amber: #ffd98a;
   --w-danger: #f0a8b0;
   --w-danger-bg: #442438;
@@ -127,6 +129,7 @@
   --color-accent: var(--w-accent);
   --color-focus: var(--w-focus);
   --color-lavender: var(--w-lavender);
+  --color-mint: var(--w-mint);
   --color-amber: var(--w-amber);
   --color-danger: var(--w-danger);
   --color-danger-bg: var(--w-danger-bg);

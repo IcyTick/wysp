@@ -478,7 +478,7 @@ async function main() {
         groupId: team.id,
         email: email(local),
         role,
-        tokenHash: sha(`seed-${local}`),
+        tokenHash: sha(`seed-invite-token-${local}`),
         invitedById: jamie.user.id,
         expiresAt: day(7),
       },

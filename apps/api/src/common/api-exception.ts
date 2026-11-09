@@ -24,4 +24,10 @@ export class ApiException extends HttpException {
   static conflict(message: string, code: ErrorCode = 'CONFLICT') {
     return new ApiException(HttpStatus.CONFLICT, code, message);
   }
+  /** 409 attached to a form field, e.g. "This project name is already in use." */
+  static conflictField(field: string, message: string) {
+    return new ApiException(HttpStatus.CONFLICT, 'CONFLICT', message, [
+      { field, messages: [message] },
+    ]);
+  }
 }

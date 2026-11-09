@@ -29,9 +29,9 @@ import { useOpenTask, useToday } from '../hooks/useOpenTask';
 import { useTaskActions } from '../hooks/useTaskActions';
 import { useTaskFilters } from '../lib/filters';
 
-type View = 'calendar' | 'list';
+type View = 'list' | 'calendar';
 
-/** Tasks due today or later (list) or the whole month by due date (calendar). */
+/** Future tasks only (list) or the whole month by due date (calendar). One page, two views, one set of filters. */
 export function UpcomingPage() {
   const today = useToday();
   const nav = useNavigate();
@@ -61,7 +61,7 @@ export function UpcomingPage() {
     );
 
   // ── list view ──
-  const list = useTaskList({ ...query, dueFrom: today, today, pageSize: 100 }, view === 'list');
+  const list = useTaskList({ ...query, due: 'upcoming', today, pageSize: 100 }, view === 'list');
   const groups = useMemo(() => {
     const m = new Map<string, typeof list.items>();
     for (const t of list.items) if (t.dueDate) m.set(t.dueDate, [...(m.get(t.dueDate) ?? []), t]);
@@ -121,7 +121,7 @@ export function UpcomingPage() {
     <PageContainer>
       <PageHeader
         title="Upcoming"
-        subtitle="Tasks due today or later, grouped by date, with status, priority, and project context."
+        subtitle="Future tasks grouped by date, with status, priority, and project context."
         actions={
           <Button
             variant="primary"
@@ -186,7 +186,7 @@ export function UpcomingPage() {
                     </Button>
                   }
                 >
-                  Tasks due today or later will appear here — overdue tasks are in Today.
+                  Future tasks with a due date will appear here — no current-day or overdue items.
                 </EmptyState>
               )
             ) : groupByDate ? (

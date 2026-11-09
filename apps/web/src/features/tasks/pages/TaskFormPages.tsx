@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { PageContainer, PageHeader } from '@/layouts';
 import { ApiError } from '@/shared/api/client';
@@ -13,6 +13,8 @@ import {
   useUpdateTask,
 } from '../hooks/queries';
 import { formatShort } from '@/shared/lib/dates';
+import { useUser } from '@/features/auth/api/session';
+import { useGroup } from '@/features/groups/hooks/queries';
 
 /** Only same-app paths are honoured for ?from= (no open redirects). */
 const safeFrom = (from: string | null) =>
@@ -40,6 +42,10 @@ export function AddTaskPage() {
   const undelete = useUndeleteTask();
   const from = safeFrom(sp.get('from'));
   const due = sp.get('due') ?? '';
+  const groupId = sp.get('groupId') ?? undefined;
+  const group = useGroup(groupId);
+  const members =
+    group.data?.role === 'ADMIN' && !group.data.isPersonal ? group.data.members : undefined;
   const [initial] = useState(() =>
     emptyValues({
       dueDate: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : '',
@@ -51,19 +57,21 @@ export function AddTaskPage() {
     <PageContainer className="md:max-w-3xl lg:max-w-4xl">
       <BackLink to={from} />
       <PageHeader
-        eyebrow="Task · Personal workspace"
+        eyebrow={`Task · ${group.data?.name ?? 'Personal workspace'}`}
         title="Add task"
         subtitle="Capture a task today, then choose where it belongs."
       />
       <div className="mt-8">
         <TaskForm
           mode="add"
+          groupId={groupId}
+          members={members}
           initial={initial}
           submitting={create.isPending}
           serverError={create.error}
           onCancel={() => nav(from)}
           onSubmit={async (v) => {
-            const task = await create.mutateAsync(toInput(v));
+            const task = await create.mutateAsync({ ...toInput(v), groupId });
             return () => {
               toast.show({
                 title: 'Task added',
@@ -97,9 +105,17 @@ export function EditTaskPage() {
   const from = safeFrom(sp.get('from'));
   const { data: task, isPending, isError, error, refetch } = useTask(taskId);
   const update = useUpdateTask();
+  const user = useUser();
+  const sharedGroup = task && task.groupId !== user.personalWorkspaceId ? task.groupId : null;
+  const taskGroup = useGroup(sharedGroup);
+  const editMembers =
+    taskGroup.data?.role === 'ADMIN' && !taskGroup.data.isPersonal
+      ? taskGroup.data.members
+      : undefined;
   const remove = useDeleteTask();
   const undelete = useUndeleteTask();
   const [confirm, setConfirm] = useState(false);
+  const leaving = useRef(false);
 
   if (isPending) {
     return (
@@ -133,7 +149,7 @@ export function EditTaskPage() {
     <PageContainer className="md:max-w-3xl lg:max-w-4xl">
       <BackLink to={from} />
       <PageHeader
-        eyebrow="Task · Details"
+        eyebrow={`Task · ${taskGroup.data?.name ?? 'Details'}`}
         title="Edit task"
         subtitle="Review and update the existing task."
       />
@@ -141,12 +157,15 @@ export function EditTaskPage() {
         <TaskForm
           key={task.updatedAt}
           mode="edit"
+          groupId={sharedGroup ?? undefined}
+          members={editMembers}
           task={task}
           initial={valuesFromTask(task)}
           submitting={update.isPending}
           serverError={update.error}
           onCancel={() => nav(from)}
           onDelete={() => setConfirm(true)}
+          bypassRef={leaving}
           onSubmit={async (v) => {
             await update.mutateAsync({ id: task.id, input: toInput(v) });
             return () => {
@@ -168,6 +187,7 @@ export function EditTaskPage() {
                 description: `${task.title} was removed.`,
                 action: { label: 'Undo', onClick: () => undelete.mutate(task.id) },
               });
+              leaving.current = true;
               nav(from, { replace: true });
             },
             onError: (e) =>

@@ -8,6 +8,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { OriginGuard } from './modules/auth/origin.guard';
 import { SessionAuthGuard } from './modules/auth/session-auth.guard';
 import { AuthorizationModule } from './modules/authorization/authorization.module';
+import { GroupsModule } from './modules/groups/groups.module';
 import { MailModule } from './modules/mail/mail.module';
 import { ProjectsModule } from './modules/projects/projects.module';
 import { TasksModule } from './modules/tasks/tasks.module';
@@ -21,7 +22,7 @@ import { PrismaModule } from './prisma/prisma.module';
  *   3. SessionAuthGuard  — authentication (deny by default; @Public() opts out)
  * Route-level @GroupAccess() then enforces workspace membership/role.
  *
- * Business modules: tasks + (read-only) projects exist; groups, invitations, search, settings come later.
+ * Business modules: tasks, projects, groups (+ memberships, invitations). Search and settings come later.
  */
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { PrismaModule } from './prisma/prisma.module';
     UsersModule,
     TasksModule,
     ProjectsModule,
+    GroupsModule,
   ],
   controllers: [HealthController],
   providers: [

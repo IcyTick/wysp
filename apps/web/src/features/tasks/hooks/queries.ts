@@ -55,14 +55,18 @@ export const useTask = (id: string | null) =>
     retry: (n, e) => (e as { status?: number }).status !== 404 && n < 1,
   });
 
-export const useProjects = (status: ProjectStatusFilter = 'ACTIVE') =>
+export const useProjects = (status: ProjectStatusFilter = 'ACTIVE', groupId?: string) =>
   useQuery({
-    queryKey: taskKeys.projects(status),
-    queryFn: () => tasksApi.projects(status),
+    queryKey: [...taskKeys.projects(status), groupId ?? 'personal'],
+    queryFn: () => tasksApi.projects(status, groupId),
     staleTime: 60_000,
   });
-export const useTags = () =>
-  useQuery({ queryKey: taskKeys.tags, queryFn: tasksApi.tags, staleTime: 60_000 });
+export const useTags = (groupId?: string) =>
+  useQuery({
+    queryKey: [...taskKeys.tags, groupId ?? 'personal'],
+    queryFn: () => tasksApi.tags(groupId),
+    staleTime: 60_000,
+  });
 
 /** After any write: lists, counts (projects/tags) and the changed task all need a refresh. */
 function useAfterWrite() {

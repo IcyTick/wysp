@@ -1,5 +1,5 @@
 import { PRIORITY_LABEL, TASK_STATUS_LABEL, type ProjectColor, type TaskDto } from '@wysp/shared';
-import { formatMedium, formatShort } from '@/shared/lib/dates';
+import { formatMedium, formatShort, relativeDay } from '@/shared/lib/dates';
 
 export { PRIORITY_LABEL, TASK_STATUS_LABEL };
 
@@ -8,7 +8,7 @@ export const projectTone: Record<ProjectColor, string> = {
   LAVENDER: 'text-lavender',
   CYAN: 'text-link',
   AMBER: 'text-amber',
-  MINT: 'text-success',
+  MINT: 'text-mint',
 };
 
 export const isDone = (t: Pick<TaskDto, 'status'>) => t.status === 'DONE';
@@ -22,7 +22,7 @@ export const subtaskProgress = (t: Pick<TaskDto, 'subtasks'>) => ({
 export const dueText = (t: Pick<TaskDto, 'dueDate' | 'dueTime'>): string | null =>
   t.dueDate ? [formatShort(t.dueDate), t.dueTime].filter(Boolean).join(' · ') : null;
 
-export type RowContext = 'today' | 'upcoming' | 'inbox';
+export type RowContext = 'today' | 'upcoming' | 'inbox' | 'group';
 
 /** The grey/colour line under a task title. One function, used by every list, desktop and mobile. */
 export function metaParts(t: TaskDto, ctx: RowContext, today: string): string[] {
@@ -37,6 +37,21 @@ export function metaParts(t: TaskDto, ctx: RowContext, today: string): string[] 
       `${t.tags.length} tags`,
       `${total} subtasks`,
     ];
+  }
+  if (ctx === 'group') {
+    const when = t.dueDate
+      ? [relativeDay(t.dueDate, today) ?? formatShort(t.dueDate), t.dueTime]
+          .filter(Boolean)
+          .join(', ')
+      : null;
+    return [
+      t.assignee?.name ?? 'Unassigned',
+      when,
+      project,
+      tags,
+      total ? `${done}/${total} subtasks` : null,
+      PRIORITY_LABEL[t.priority],
+    ].filter(Boolean) as string[];
   }
   if (ctx === 'upcoming') {
     return [

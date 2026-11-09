@@ -30,6 +30,7 @@ export const tasksApi = {
   ) => patch<TaskDto>(`/v1/tasks/${id}/subtasks/${subtaskId}`, body),
   removeSubtask: (id: string, subtaskId: string) =>
     del<TaskDto>(`/v1/tasks/${id}/subtasks/${subtaskId}`),
-  projects: (status: ProjectStatusFilter) => get<ProjectDto[]>('/v1/projects', { status }),
-  tags: () => get<TagDto[]>('/v1/tags'),
+  projects: (status: ProjectStatusFilter, groupId?: string) =>
+    get<ProjectDto[]>('/v1/projects', { status, groupId }),
+  tags: (groupId?: string) => get<TagDto[]>('/v1/tags', { groupId }),
 };
