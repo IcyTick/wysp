@@ -1,10 +1,17 @@
 import { useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import type { TaskDto } from '@wysp/shared';
 import { PageContainer, PageHeader } from '@/layouts';
 import { ApiError } from '@/shared/api/client';
 import { Button, ErrorState, Icon, Skeleton, useToast } from '@/shared/ui';
 import { ConfirmDeleteDialog } from '../components/ConfirmDeleteDialog';
-import { TaskForm, emptyValues, toInput, valuesFromTask } from '../components/TaskForm';
+import {
+  TaskForm,
+  emptyValues,
+  generateRepeatingInstances,
+  toInput,
+  valuesFromTask,
+} from '../components/TaskForm';
 import {
   useCreateTask,
   useDeleteTask,
@@ -20,7 +27,15 @@ import { useGroup } from '@/features/groups/hooks/queries';
 const safeFrom = (from: string | null) =>
   from && from.startsWith('/') && !from.startsWith('//') ? from : '/today';
 const backLabel = (from: string) =>
-  from.startsWith('/inbox') ? 'Inbox' : from.startsWith('/upcoming') ? 'Upcoming' : 'Today';
+  from.startsWith('/inbox')
+    ? 'Inbox'
+    : from.startsWith('/upcoming')
+      ? 'Upcoming'
+      : from.startsWith('/projects')
+        ? 'Project'
+        : from.startsWith('/groups')
+          ? 'Group'
+          : 'Today';
 
 function BackLink({ to }: { to: string }) {
   return (
@@ -35,20 +50,43 @@ function BackLink({ to }: { to: string }) {
 
 export function AddTaskPage() {
   const [sp] = useSearchParams();
+  const location = useLocation();
   const nav = useNavigate();
   const toast = useToast();
   const create = useCreateTask();
   const remove = useDeleteTask();
   const undelete = useUndeleteTask();
-  const from = safeFrom(sp.get('from'));
+
+  const stateFrom = (location.state as { from?: string } | null)?.from;
+  const fromParam = sp.get('from') ?? stateFrom ?? null;
+  const from = safeFrom(fromParam);
+  const hasHistory = typeof window !== 'undefined' && (window.history.state?.idx ?? 0) > 0;
+
+  const returnToPrevious = (replace = false) => {
+    if (fromParam) {
+      nav(from, { replace });
+    } else if (hasHistory) {
+      nav(-1);
+    } else {
+      nav(from, { replace });
+    }
+  };
+
   const due = sp.get('due') ?? '';
+  const start = sp.get('start') ?? '';
+  const date = sp.get('date') ?? '';
   const groupId = sp.get('groupId') ?? undefined;
   const group = useGroup(groupId);
   const members =
     group.data?.role === 'ADMIN' && !group.data.isPersonal ? group.data.members : undefined;
   const [initial] = useState(() =>
     emptyValues({
-      dueDate: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : '',
+      startDate: /^\d{4}-\d{2}-\d{2}$/.test(start)
+        ? start
+        : /^\d{4}-\d{2}-\d{2}$/.test(date)
+          ? date
+          : '',
+      dueDate: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '',
       projectId: sp.get('project') ?? '',
     }),
   );
@@ -69,8 +107,31 @@ export function AddTaskPage() {
           initial={initial}
           submitting={create.isPending}
           serverError={create.error}
-          onCancel={() => nav(from)}
-          onSubmit={async (v) => {
+          onCancel={() => returnToPrevious()}
+          onSubmit={async (v, repeatConfig) => {
+            if (repeatConfig?.enabled) {
+              const instances = generateRepeatingInstances(v, repeatConfig);
+              const created: TaskDto[] = [];
+              for (const inst of instances) {
+                const createdTask = await create.mutateAsync({ ...toInput(inst), groupId });
+                created.push(createdTask);
+              }
+              return () => {
+                toast.show({
+                  title: `${created.length} repeating tasks created`,
+                  description: `${created[0]?.title} through ${created[created.length - 1]?.title}`,
+                  action: {
+                    label: 'Undo all',
+                    onClick: () => {
+                      for (const t of created) {
+                        remove.mutate(t.id, { onError: () => undefined });
+                      }
+                    },
+                  },
+                });
+                returnToPrevious();
+              };
+            }
             const task = await create.mutateAsync({ ...toInput(v), groupId });
             return () => {
               toast.show({
@@ -88,7 +149,7 @@ export function AddTaskPage() {
                 },
               });
               void undelete;
-              nav(from);
+              returnToPrevious();
             };
           }}
         />
@@ -100,9 +161,25 @@ export function AddTaskPage() {
 export function EditTaskPage() {
   const { taskId = '' } = useParams();
   const [sp] = useSearchParams();
+  const location = useLocation();
   const nav = useNavigate();
   const toast = useToast();
-  const from = safeFrom(sp.get('from'));
+
+  const stateFrom = (location.state as { from?: string } | null)?.from;
+  const fromParam = sp.get('from') ?? stateFrom ?? null;
+  const from = safeFrom(fromParam);
+  const hasHistory = typeof window !== 'undefined' && (window.history.state?.idx ?? 0) > 0;
+
+  const returnToPrevious = (replace = false) => {
+    if (fromParam) {
+      nav(from, { replace });
+    } else if (hasHistory) {
+      nav(-1);
+    } else {
+      nav(from, { replace });
+    }
+  };
+
   const { data: task, isPending, isError, error, refetch } = useTask(taskId);
   const update = useUpdateTask();
   const user = useUser();
@@ -134,10 +211,10 @@ export function EditTaskPage() {
         <ErrorState
           title={gone ? 'We couldn’t find that task.' : 'Couldn’t load this task.'}
           message={gone ? 'It may have been deleted.' : undefined}
-          onRetry={gone ? () => nav(from) : () => void refetch()}
+          onRetry={gone ? () => returnToPrevious() : () => void refetch()}
         />
         {gone ? (
-          <Button className="mt-4" onClick={() => nav(from)}>
+          <Button className="mt-4" onClick={() => returnToPrevious()}>
             Back to {backLabel(from)}
           </Button>
         ) : null}
@@ -163,14 +240,14 @@ export function EditTaskPage() {
           initial={valuesFromTask(task)}
           submitting={update.isPending}
           serverError={update.error}
-          onCancel={() => nav(from)}
+          onCancel={() => returnToPrevious()}
           onDelete={() => setConfirm(true)}
           bypassRef={leaving}
           onSubmit={async (v) => {
             await update.mutateAsync({ id: task.id, input: toInput(v) });
             return () => {
               toast.show({ title: 'Changes saved', description: `${v.title.trim()} was updated.` });
-              nav(from);
+              returnToPrevious();
             };
           }}
         />
@@ -188,7 +265,7 @@ export function EditTaskPage() {
                 action: { label: 'Undo', onClick: () => undelete.mutate(task.id) },
               });
               leaving.current = true;
-              nav(from, { replace: true });
+              returnToPrevious(true);
             },
             onError: (e) =>
               toast.show({

@@ -63,6 +63,24 @@ class TaskFieldsDto {
   })
   @IsOptional()
   @IsCalendarDate()
+  startDate?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: '09:00',
+    description: 'Wall-clock time; requires startDate',
+  })
+  @IsOptional()
+  @IsClockTime()
+  startTime?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: '2026-10-23',
+    description: 'Calendar date, no time zone',
+  })
+  @IsOptional()
+  @IsCalendarDate()
   dueDate?: string | null;
 
   @ApiPropertyOptional({
@@ -115,13 +133,17 @@ export class CreateTaskDto extends TaskFieldsDto {
   @IsUUID()
   groupId?: string;
 
-  @ApiProperty({ minLength: 1, maxLength: TASK_LIMITS.titleMax })
+  @ApiPropertyOptional({ minLength: 1, maxLength: TASK_LIMITS.titleMax })
   @Transform(trim)
+  @IsOptional()
   @IsString()
   @Length(1, TASK_LIMITS.titleMax, {
     message: `Enter a task title (1–${TASK_LIMITS.titleMax} characters).`,
   })
-  title!: string;
+  @Matches(/[\p{L}\p{N}]/u, {
+    message: 'Task title must contain letters or numbers, not only symbols.',
+  })
+  title?: string;
 
   @ApiPropertyOptional({ type: [String], description: 'Initial subtask titles' })
   @Transform(({ value }) =>
@@ -142,6 +164,9 @@ export class UpdateTaskDto extends TaskFieldsDto {
   @IsString()
   @Length(1, TASK_LIMITS.titleMax, {
     message: `Enter a task title (1–${TASK_LIMITS.titleMax} characters).`,
+  })
+  @Matches(/[\p{L}\p{N}]/u, {
+    message: 'Task title must contain letters or numbers, not only symbols.',
   })
   title?: string;
 }
@@ -196,8 +221,15 @@ export class ListTasksQueryDto {
   @IsCalendarDate()
   today?: string;
 
+  @ApiPropertyOptional({ example: '2026-10-01' })
+  @IsOptional()
+  @IsCalendarDate()
+  startFrom?: string;
+  @ApiPropertyOptional({ example: '2026-10-31' }) @IsOptional() @IsCalendarDate() startTo?: string;
   @ApiPropertyOptional({ example: '2026-10-01' }) @IsOptional() @IsCalendarDate() dueFrom?: string;
   @ApiPropertyOptional({ example: '2026-10-31' }) @IsOptional() @IsCalendarDate() dueTo?: string;
+  @ApiPropertyOptional({ example: '2026-10-01' }) @IsOptional() @IsCalendarDate() from?: string;
+  @ApiPropertyOptional({ example: '2026-10-31' }) @IsOptional() @IsCalendarDate() to?: string;
 
   @ApiPropertyOptional() @Transform(bool) @IsOptional() @IsBoolean() hideCompleted?: boolean;
 

@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
+import type { TaskDto } from '@wysp/shared';
 import { PageContainer, PageHeader, SplitLayout } from '@/layouts';
 import {
   addMonths,
@@ -19,14 +20,18 @@ import {
   ListSkeleton,
   SegmentedControl,
 } from '@/shared/ui';
+import { BatchActionBar } from '../components/BatchActionBar';
 import { CalendarGrid } from '../components/CalendarGrid';
 import { TaskDetailPanel } from '../components/TaskDetailPanel';
 import { TaskFilterBar } from '../components/TaskFilterBar';
 import { TaskRow } from '../components/TaskRow';
 import { TaskSection } from '../components/TaskSection';
 import { useTaskList, useTasks } from '../hooks/queries';
+import { useBatchSelection } from '../hooks/useBatchSelection';
+import { useBatchTaskActions } from '../hooks/useBatchTaskActions';
 import { useOpenTask, useToday } from '../hooks/useOpenTask';
 import { useTaskActions } from '../hooks/useTaskActions';
+import { isTaskOnDate } from '../lib/display';
 import { useTaskFilters } from '../lib/filters';
 
 type View = 'list' | 'calendar';
@@ -55,18 +60,17 @@ export function UpcomingPage() {
       },
       { replace: true },
     );
-  const addTask = (due?: string) =>
-    nav(
-      `/tasks/new?${due ? `due=${due}&` : ''}from=${encodeURIComponent('/upcoming' + (view === 'calendar' ? '?view=calendar' : ''))}`,
-    );
 
   // ── list view ──
-  const list = useTaskList({ ...query, due: 'upcoming', today, pageSize: 100 }, view === 'list');
+  const list = useTaskList({ ...query, from: today, today, pageSize: 100 }, view === 'list');
   const groups = useMemo(() => {
     const m = new Map<string, typeof list.items>();
-    for (const t of list.items) if (t.dueDate) m.set(t.dueDate, [...(m.get(t.dueDate) ?? []), t]);
-    return [...m.entries()];
-  }, [list]);
+    for (const t of list.items) {
+      const d = t.startDate ? (t.startDate >= today ? t.startDate : today) : (t.dueDate ?? today);
+      if (d) m.set(d, [...(m.get(d) ?? []), t]);
+    }
+    return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [list, today]);
   const groupByDate = filters.sort === 'due';
 
   // ── calendar view ──
@@ -78,20 +82,87 @@ export function UpcomingPage() {
       : month === monthOf(today)
         ? today
         : `${month}-01`;
+
+  const currentReturnUrl = useMemo(() => {
+    const p = new URLSearchParams(sp);
+    if (view === 'calendar') {
+      p.set('view', 'calendar');
+      p.set('month', month);
+      p.set('date', selected);
+    }
+    const qs = p.toString();
+    return `/upcoming${qs ? `?${qs}` : ''}`;
+  }, [sp, view, month, selected]);
+
+  const addTask = (due?: string) =>
+    nav(`/tasks/new?${due ? `due=${due}&` : ''}from=${encodeURIComponent(currentReturnUrl)}`);
   const grid = monthGrid(month);
   const cal = useTasks(
     {
       ...query,
       today,
-      dueFrom: grid[0]![0],
-      dueTo: grid[5]![6],
+      from: grid[0]![0],
+      to: grid[5]![6],
       pageSize: 200,
       sort: 'due',
       order: 'asc',
     },
     view === 'calendar',
   );
-  const dayTasks = (cal.data?.items ?? []).filter((t) => t.dueDate === selected);
+  const dayTasks = (cal.data?.items ?? []).filter((t) => isTaskOnDate(t, selected));
+  const visibleTasks = useMemo(
+    () => (view === 'list' ? list.items : dayTasks),
+    [view, list.items, dayTasks],
+  );
+  const batch = useBatchSelection(visibleTasks);
+  const batchActions = useBatchTaskActions();
+
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
+  const [hoveredDate, setHoveredDate] = useState<string | null>(null);
+
+  const draggedTask = useMemo(
+    () => (draggedTaskId ? (list.items.find((t) => t.id === draggedTaskId) ?? null) : null),
+    [draggedTaskId, list.items],
+  );
+
+  const handleDragStart = (_e: React.DragEvent, task: TaskDto) => {
+    setDraggedTaskId(task.id);
+  };
+
+  const handleDragEnd = () => {
+    setDraggedTaskId(null);
+    setHoveredDate(null);
+  };
+
+  const handleMoveTask = (task: TaskDto, targetDate: string) => {
+    if (batch.selectedIds.has(task.id) && batch.selectedItems.length > 1) {
+      batchActions.moveToDate(batch.selectedItems, targetDate);
+      batch.clearSelection();
+    } else {
+      actions.rescheduleTask(task, targetDate);
+    }
+    handleDragEnd();
+  };
+
+  useEffect(() => {
+    if (!draggedTaskId) {
+      setHoveredDate(null);
+      return;
+    }
+
+    const handleWindowDragEnd = () => {
+      handleDragEnd();
+    };
+
+    window.addEventListener('dragend', handleWindowDragEnd);
+    window.addEventListener('drop', handleWindowDragEnd);
+
+    return () => {
+      window.removeEventListener('dragend', handleWindowDragEnd);
+      window.removeEventListener('drop', handleWindowDragEnd);
+    };
+  }, [draggedTaskId]);
+
   const goMonth = (ym: string) =>
     setSp(
       (p) => {
@@ -113,6 +184,14 @@ export function UpcomingPage() {
       selected={t.id === taskId}
       onOpen={open}
       actions={actions}
+      isBatchSelected={batch.selectedIds.has(t.id)}
+      onToggleBatchSelect={batch.toggleSelect}
+      onStartBatchSelect={batch.startSelectionWith}
+      selectionMode={batch.selectionMode}
+      draggable={view === 'list'}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
+      isDragging={draggedTaskId === t.id}
     />
   );
   const total = view === 'list' ? list.total : (cal.data?.total ?? 0);
@@ -137,7 +216,12 @@ export function UpcomingPage() {
         <SegmentedControl
           label="View"
           value={view}
-          onChange={(v: View) => setParam('view', v === 'list' ? null : v)}
+          onChange={(v: View) => {
+            if (v === 'calendar' && batch.selectionMode) {
+              batch.toggleSelectionMode();
+            }
+            setParam('view', v === 'list' ? null : v);
+          }}
           options={[
             { value: 'calendar', label: 'Calendar' },
             { value: 'list', label: 'List' },
@@ -153,6 +237,17 @@ export function UpcomingPage() {
           isActive={isActive}
           total={total}
           show={{ sort: view === 'list' }}
+          selectionProps={
+            view === 'list'
+              ? {
+                  selectionMode: batch.selectionMode,
+                  onToggleSelectionMode: batch.toggleSelectionMode,
+                  isAllSelected: batch.isAllSelected,
+                  onToggleSelectAll: batch.toggleSelectAll,
+                  selectedCount: batch.selectedCount,
+                }
+              : undefined
+          }
         />
       </div>
 
@@ -186,31 +281,66 @@ export function UpcomingPage() {
                     </Button>
                   }
                 >
-                  Future tasks with a due date will appear here — no current-day or overdue items.
+                  Tasks scheduled for today or later will appear here.
                 </EmptyState>
               )
             ) : groupByDate ? (
               <>
-                {groups.map(([date, tasks]) => (
-                  <TaskSection
-                    key={date}
-                    testId="upcoming-group"
-                    title={
-                      <>
-                        <span className="max-md:hidden">
-                          {relativeDay(date, today) ? `${relativeDay(date, today)} · ` : ''}
-                          {formatLong(date)}
-                        </span>
-                        <span className="text-link md:hidden">
-                          {formatLong(date).replace(/, \d{4}$/, '')}
-                        </span>
-                      </>
-                    }
-                    count={tasks.length}
-                  >
-                    {tasks.map(rowFor)}
-                  </TaskSection>
-                ))}
+                {groups.map(([date, tasks]) => {
+                  const isTarget = hoveredDate === date;
+                  const isCurrentGroup =
+                    draggedTask &&
+                    (draggedTask.startDate
+                      ? draggedTask.startDate >= today
+                        ? draggedTask.startDate
+                        : today
+                      : (draggedTask.dueDate ?? today)) === date;
+
+                  return (
+                    <TaskSection
+                      key={date}
+                      testId="upcoming-group"
+                      title={
+                        <>
+                          <span className="max-md:hidden">
+                            {relativeDay(date, today) ? `${relativeDay(date, today)} · ` : ''}
+                            {formatLong(date)}
+                          </span>
+                          <span className="text-link md:hidden">
+                            {formatLong(date).replace(/, \d{4}$/, '')}
+                          </span>
+                        </>
+                      }
+                      count={tasks.length}
+                      isDropTarget={isTarget && !isCurrentGroup}
+                      onDragOver={(e) => {
+                        if (!draggedTaskId) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (hoveredDate !== date) {
+                          setHoveredDate(date);
+                        }
+                      }}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                          if (hoveredDate === date) {
+                            setHoveredDate(null);
+                          }
+                        }
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setHoveredDate(null);
+                        if (!draggedTask || isCurrentGroup) return;
+                        handleMoveTask(draggedTask, date);
+                      }}
+                    >
+                      {tasks.map(rowFor)}
+                    </TaskSection>
+                  );
+                })}
                 {list.hasNextPage ? (
                   <div className="mt-6 text-center">
                     <Button
@@ -224,7 +354,7 @@ export function UpcomingPage() {
               </>
             ) : (
               <>
-                <ul className="m-0 flex list-none flex-col p-0">{list.items.map(rowFor)}</ul>
+                <ul className="m-0 flex list-none flex-col p-0 px-1">{list.items.map(rowFor)}</ul>
                 {list.hasNextPage ? (
                   <div className="mt-6 text-center">
                     <Button
@@ -264,23 +394,24 @@ export function UpcomingPage() {
                 label="Next month"
                 onClick={() => goMonth(addMonths(month, 1))}
               />
-              <Button
-                className="ml-auto"
-                onClick={() =>
-                  setSp(
-                    (p) => {
-                      const n = new URLSearchParams(p);
-                      n.delete('month');
-                      n.delete('date');
-                      return n;
-                    },
-                    { replace: true },
-                  )
-                }
-                disabled={month === monthOf(localToday()) && selected === today}
-              >
-                Today
-              </Button>
+              {selected !== today ? (
+                <Button
+                  className="ml-auto"
+                  onClick={() =>
+                    setSp(
+                      (p) => {
+                        const n = new URLSearchParams(p);
+                        n.delete('month');
+                        n.delete('date');
+                        return n;
+                      },
+                      { replace: true },
+                    )
+                  }
+                >
+                  Today
+                </Button>
+              ) : null}
             </div>
             {cal.isError ? (
               <ErrorState title="Couldn’t load the calendar." onRetry={() => void cal.refetch()} />
@@ -296,6 +427,10 @@ export function UpcomingPage() {
                     today={today}
                     selected={selected}
                     onSelect={(d) => setParam('date', d)}
+                    selectedTaskId={taskId}
+                    onSelectTask={(task) => {
+                      open(task);
+                    }}
                   />
                   <p className="text-caption text-ink-muted mt-3 flex flex-wrap gap-x-4 gap-y-1">
                     <span>
@@ -331,7 +466,7 @@ export function UpcomingPage() {
                       </Button>
                     </div>
                   ) : (
-                    <ul className="m-0 mt-2 flex list-none flex-col p-0">
+                    <ul className="m-0 mt-2 flex list-none flex-col p-0 px-1">
                       {dayTasks.map((t) => (
                         <TaskRow
                           key={t.id}
@@ -342,6 +477,7 @@ export function UpcomingPage() {
                           selected={t.id === taskId}
                           onOpen={open}
                           actions={actions}
+                          draggable={false}
                         />
                       ))}
                     </ul>
@@ -352,6 +488,12 @@ export function UpcomingPage() {
           </SplitLayout>
         )}
       </div>
+      {view === 'list' && (
+        <BatchActionBar
+          selectedTasks={batch.selectedItems}
+          onClearSelection={batch.clearSelection}
+        />
+      )}
     </PageContainer>
   );
 }

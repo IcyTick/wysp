@@ -1,11 +1,12 @@
-import { PageContainer, PageHeader } from '@/layouts';
+import { PageContainer, PageHeader, SplitLayout } from '@/layouts';
 import { Button, EmptyState, ErrorState, Icon, ListSkeleton } from '@/shared/ui';
-import { SplitLayout } from '@/layouts';
+import { BatchActionBar } from '../components/BatchActionBar';
 import { QuickCapture } from '../components/QuickCapture';
 import { TaskDetailPanel } from '../components/TaskDetailPanel';
 import { TaskFilterBar } from '../components/TaskFilterBar';
 import { TaskRow } from '../components/TaskRow';
 import { useTaskList } from '../hooks/queries';
+import { useBatchSelection } from '../hooks/useBatchSelection';
 import { useOpenTask, useToday } from '../hooks/useOpenTask';
 import { useTaskActions } from '../hooks/useTaskActions';
 import { useTaskFilters } from '../lib/filters';
@@ -21,6 +22,7 @@ export function InboxPage() {
     hideCompleted: true,
   });
   const list = useTaskList({ ...query, projectId: 'inbox', today, pageSize: 50 });
+  const batch = useBatchSelection(list.items);
 
   return (
     <PageContainer>
@@ -43,6 +45,13 @@ export function InboxPage() {
           show={{ status: true, project: false }}
           compact
           sortKeys={['created', 'due', 'priority', 'title']}
+          selectionProps={{
+            selectionMode: batch.selectionMode,
+            onToggleSelectionMode: batch.toggleSelectionMode,
+            isAllSelected: batch.isAllSelected,
+            onToggleSelectAll: batch.toggleSelectAll,
+            selectedCount: batch.selectedCount,
+          }}
         />
       </div>
       <div className="mt-6">
@@ -82,7 +91,7 @@ export function InboxPage() {
             )
           ) : (
             <>
-              <ul className="m-0 flex list-none flex-col p-0" data-testid="inbox-list">
+              <ul className="m-0 flex list-none flex-col p-0 px-1" data-testid="inbox-list">
                 {list.items.map((t) => (
                   <TaskRow
                     key={t.id}
@@ -93,6 +102,10 @@ export function InboxPage() {
                     selected={t.id === taskId}
                     onOpen={open}
                     actions={actions}
+                    isBatchSelected={batch.selectedIds.has(t.id)}
+                    onToggleBatchSelect={batch.toggleSelect}
+                    onStartBatchSelect={batch.startSelectionWith}
+                    selectionMode={batch.selectionMode}
                   />
                 ))}
               </ul>
@@ -113,6 +126,7 @@ export function InboxPage() {
           )}
         </SplitLayout>
       </div>
+      <BatchActionBar selectedTasks={batch.selectedItems} onClearSelection={batch.clearSelection} />
     </PageContainer>
   );
 }

@@ -9,9 +9,9 @@
     "pnpm": ">=10"
   },
   "scripts": {
-    "dev": "pnpm --parallel --filter @wysp/web --filter @wysp/api dev",
-    "dev:web": "pnpm --filter @wysp/web dev",
-    "dev:api": "pnpm --filter @wysp/api dev",
+    "dev": "pnpm --filter @wysp/shared build && pnpm --parallel --filter @wysp/web --filter @wysp/api dev",
+    "dev:web": "pnpm --filter @wysp/shared build && pnpm --filter @wysp/web dev",
+    "dev:api": "pnpm --filter @wysp/shared build && pnpm --filter @wysp/api dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm --filter @wysp/shared build && pnpm -r typecheck",
     "lint": "eslint .",
@@ -29,7 +29,8 @@
     "db:seed": "pnpm --filter @wysp/api db:seed",
     "db:reset": "pnpm --filter @wysp/api exec prisma migrate reset --force",
     "db:check-drift": "pnpm --filter @wysp/api db:check-drift",
-    "db:down": "docker compose down"
+    "db:down": "docker compose down",
+    "postinstall": "pnpm --filter @wysp/shared build"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

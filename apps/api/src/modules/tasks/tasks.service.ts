@@ -2,7 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { TASK_LIMITS, type Paginated, type TagDto, type TaskDto } from '@wysp/shared';
 import { ApiException } from '../../common/api-exception';
-import { parseDate, parseTime, todayIn } from '../../common/dates';
+import { formatDate, formatTime, parseDate, parseTime, todayIn } from '../../common/dates';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { SessionUser } from '../auth/auth.types';
 import { AccessService } from '../authorization/access.service';
@@ -99,19 +99,103 @@ export class TasksService {
     const m = await this.access.require(user.id, groupId);
     if (!canCreateTask(m))
       throw ApiException.forbidden('Only group admins can add tasks in this group.');
+    if (dto.startTime && !dto.startDate)
+      throw fieldError('startTime', 'Add a start date to set a time.');
     if (dto.dueTime && !dto.dueDate) throw fieldError('dueTime', 'Add a due date to set a time.');
+    if (dto.startDate && !dto.dueDate)
+      throw fieldError('dueDate', 'Add a due date when a start date is set.');
+    if (dto.startDate && dto.dueDate && dto.startDate > dto.dueDate) {
+      throw fieldError('dueDate', 'Due date cannot be earlier than start date.');
+    }
+    if (
+      dto.startDate &&
+      dto.dueDate &&
+      dto.startDate === dto.dueDate &&
+      dto.startTime &&
+      dto.dueTime &&
+      dto.startTime > dto.dueTime
+    ) {
+      throw fieldError('dueTime', 'Due time cannot be earlier than start time.');
+    }
     await this.checkReferences(m, groupId, dto);
 
-    const status = dto.status ?? 'TODO';
+    const todayStr = new Date().toISOString().slice(0, 10);
+    let status = dto.status;
+    if (!status) {
+      if (dto.startDate && dto.dueDate && dto.startDate <= todayStr && todayStr <= dto.dueDate) {
+        status = 'IN_PROGRESS';
+      } else {
+        status = 'TODO';
+      }
+    }
+
+    const cat = dto.category?.trim();
+    const firstTag = dto.tags?.[0]?.trim() || '';
+    let baseDefault = 'Task';
+    if (cat && firstTag) {
+      baseDefault = `${cat} - ${firstTag} Task`;
+    } else if (cat) {
+      baseDefault = `${cat} Task`;
+    } else if (firstTag) {
+      baseDefault = `${firstTag} Task`;
+    }
+
+    let rawTitle = dto.title?.trim();
+    const isGeneratedDefault = !rawTitle;
+    if (!rawTitle) {
+      rawTitle = baseDefault;
+    }
+    const baseTitle = rawTitle
+      .replace(/^\(\d+\)\s*/, '')
+      .replace(/\s*\(\d+\)$/, '')
+      .trim();
+
+    const existing = await this.prisma.task.findMany({
+      where: {
+        groupId,
+        deletedAt: null,
+      },
+      select: { id: true, title: true },
+    });
+
+    const matches = existing.filter((t) => {
+      const existingBase = t.title
+        .replace(/^\(\d+\)\s*/, '')
+        .replace(/\s*\(\d+\)$/, '')
+        .trim()
+        .toLowerCase();
+      return existingBase === baseTitle.toLowerCase();
+    });
+
+    let finalTitle = rawTitle;
+
+    if (matches.length > 0) {
+      let maxNum = 0;
+      for (const m of matches) {
+        const matchPrefix = m.title.match(/^\((\d+)\)/);
+        const matchSuffix = m.title.match(/\((\d+)\)$/);
+        const matchNum = matchPrefix || matchSuffix;
+        if (matchNum && matchNum[1]) {
+          const n = parseInt(matchNum[1], 10);
+          if (!isNaN(n) && n > maxNum) maxNum = n;
+        }
+      }
+
+      const repeatCount = Math.max(matches.length, maxNum + 1);
+      finalTitle = `${baseTitle} (${repeatCount})`;
+    }
+
     const id = await this.prisma.$transaction(async (tx) => {
       const task = await tx.task.create({
         data: {
           groupId,
           creatorId: user.id,
-          title: dto.title,
+          title: finalTitle,
           description: dto.description?.trim() || null,
           status,
           priority: dto.priority ?? 'MEDIUM',
+          startDate: dto.startDate ? parseDate(dto.startDate) : null,
+          startTime: dto.startDate && dto.startTime ? parseTime(dto.startTime) : null,
           dueDate: dto.dueDate ? parseDate(dto.dueDate) : null,
           dueTime: dto.dueDate && dto.dueTime ? parseTime(dto.dueTime) : null,
           category: dto.category || null,
@@ -164,14 +248,56 @@ export class TasksService {
             : new Date()
           : null;
     }
+    const finalStartDate =
+      dto.startDate !== undefined
+        ? dto.startDate
+        : task.startDate
+          ? formatDate(task.startDate)
+          : null;
+    const finalDueDate =
+      dto.dueDate !== undefined ? dto.dueDate : task.dueDate ? formatDate(task.dueDate) : null;
+    const finalStartTime =
+      dto.startTime !== undefined
+        ? dto.startTime
+        : task.startTime
+          ? formatTime(task.startTime)
+          : null;
+    const finalDueTime =
+      dto.dueTime !== undefined ? dto.dueTime : task.dueTime ? formatTime(task.dueTime) : null;
+
+    if (dto.startDate !== undefined) {
+      data.startDate = dto.startDate ? parseDate(dto.startDate) : null;
+      if (!dto.startDate) data.startTime = null;
+    }
+    if (dto.startTime !== undefined && (dto.startDate !== null || dto.startDate === undefined)) {
+      if (dto.startTime && !finalStartDate)
+        throw fieldError('startTime', 'Add a start date to set a time.');
+      data.startTime = dto.startTime ? parseTime(dto.startTime) : null;
+    }
     if (dto.dueDate !== undefined) {
       data.dueDate = dto.dueDate ? parseDate(dto.dueDate) : null;
       if (!dto.dueDate) data.dueTime = null; // a time without a date is meaningless
     }
     if (dto.dueTime !== undefined && (dto.dueDate !== null || dto.dueDate === undefined)) {
-      const finalDate = dto.dueDate !== undefined ? dto.dueDate : task.dueDate;
-      if (dto.dueTime && !finalDate) throw fieldError('dueTime', 'Add a due date to set a time.');
+      if (dto.dueTime && !finalDueDate)
+        throw fieldError('dueTime', 'Add a due date to set a time.');
       data.dueTime = dto.dueTime ? parseTime(dto.dueTime) : null;
+    }
+    if (finalStartDate && !finalDueDate) {
+      throw fieldError('dueDate', 'Add a due date when a start date is set.');
+    }
+    if (finalStartDate && finalDueDate && finalStartDate > finalDueDate) {
+      throw fieldError('dueDate', 'Due date cannot be earlier than start date.');
+    }
+    if (
+      finalStartDate &&
+      finalDueDate &&
+      finalStartDate === finalDueDate &&
+      finalStartTime &&
+      finalDueTime &&
+      finalStartTime > finalDueTime
+    ) {
+      throw fieldError('dueTime', 'Due time cannot be earlier than start time.');
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -309,7 +435,10 @@ export class TasksService {
         assigneeId: true,
         status: true,
         completedAt: true,
+        startDate: true,
+        startTime: true,
         dueDate: true,
+        dueTime: true,
       },
     });
     if (!task) throw ApiException.notFound('We couldn’t find that task.');

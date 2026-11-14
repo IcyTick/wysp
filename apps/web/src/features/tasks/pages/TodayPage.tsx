@@ -1,12 +1,15 @@
-import { useNavigate } from 'react-router';
+import { useMemo } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { PageContainer, PageHeader, SplitLayout } from '@/layouts';
 import { formatShort } from '@/shared/lib/dates';
 import { Button, EmptyState, ErrorState, ListSkeleton } from '@/shared/ui';
+import { BatchActionBar } from '../components/BatchActionBar';
 import { TaskDetailPanel } from '../components/TaskDetailPanel';
 import { TaskFilterBar } from '../components/TaskFilterBar';
 import { TaskRow } from '../components/TaskRow';
 import { TaskSection } from '../components/TaskSection';
 import { useTaskList } from '../hooks/queries';
+import { useBatchSelection } from '../hooks/useBatchSelection';
 import { useOpenTask, useToday } from '../hooks/useOpenTask';
 import { useTaskActions } from '../hooks/useTaskActions';
 import { isDone } from '../lib/display';
@@ -28,7 +31,15 @@ export function TodayPage() {
   const open_ = dueToday.items.filter((t) => !isDone(t));
   const completed = dueToday.items.filter(isDone);
   const empty = !pending && !failed && overdue.items.length + dueToday.items.length === 0;
-  const addTask = () => nav(`/tasks/new?due=${today}&from=${encodeURIComponent('/today')}`);
+  const location = useLocation();
+  const addTask = () =>
+    nav(`/tasks/new?due=${today}&from=${encodeURIComponent(location.pathname + location.search)}`);
+
+  const allTasks = useMemo(
+    () => [...overdue.items, ...dueToday.items],
+    [overdue.items, dueToday.items],
+  );
+  const batch = useBatchSelection(allTasks);
 
   const row = (t: (typeof overdue.items)[number]) => (
     <TaskRow
@@ -39,6 +50,10 @@ export function TodayPage() {
       selected={t.id === taskId}
       onOpen={open}
       actions={actions}
+      isBatchSelected={batch.selectedIds.has(t.id)}
+      onToggleBatchSelect={batch.toggleSelect}
+      onStartBatchSelect={batch.startSelectionWith}
+      selectionMode={batch.selectionMode}
     />
   );
 
@@ -62,6 +77,13 @@ export function TodayPage() {
           total={overdue.total + dueToday.total}
           show={{ status: true }}
           compact
+          selectionProps={{
+            selectionMode: batch.selectionMode,
+            onToggleSelectionMode: batch.toggleSelectionMode,
+            isAllSelected: batch.isAllSelected,
+            onToggleSelectAll: batch.toggleSelectAll,
+            selectedCount: batch.selectedCount,
+          }}
         />
       </div>
       <div className="mt-6">
@@ -137,6 +159,7 @@ export function TodayPage() {
           )}
         </SplitLayout>
       </div>
+      <BatchActionBar selectedTasks={batch.selectedItems} onClearSelection={batch.clearSelection} />
     </PageContainer>
   );
 }

@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Priority, TaskDto } from '@wysp/shared';
 import { PRIORITY } from '@wysp/shared';
 import { cn } from '@/shared/lib/cn';
 import { timeAgo } from '@/shared/lib/dates';
+import { useLongPress } from '@/shared/hooks/useLongPress';
 import { Button, Checkbox, DropdownMenu, Icon, IconButton } from '@/shared/ui';
 import { useTaskAccess } from '@/features/groups/hooks/useWorkspaceRole';
 import type { useTaskActions } from '../hooks/useTaskActions';
 import {
+  PRIORITY_COLOR,
   PRIORITY_LABEL,
   TASK_STATUS_LABEL,
   isDone,
@@ -16,6 +18,14 @@ import {
   type RowContext,
 } from '../lib/display';
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
+import {
+  createTaskDragGhost,
+  createTouchDragPill,
+  emitTaskDragCancel,
+  emitTaskDragDrop,
+  emitTaskDragMove,
+  useTaskDragStore,
+} from '../lib/taskDrag';
 
 interface Props {
   task: TaskDto;
@@ -26,6 +36,14 @@ interface Props {
   selected?: boolean;
   onOpen: (task: TaskDto) => void;
   actions: ReturnType<typeof useTaskActions>;
+  isBatchSelected?: boolean;
+  onToggleBatchSelect?: (task: TaskDto) => void;
+  onStartBatchSelect?: (task: TaskDto) => void;
+  selectionMode?: boolean;
+  draggable?: boolean;
+  onDragStart?: (e: React.DragEvent, task: TaskDto) => void;
+  onDragEnd?: (e: React.DragEvent) => void;
+  isDragging?: boolean;
 }
 
 /**
@@ -40,9 +58,21 @@ export function TaskRow({
   selected,
   onOpen,
   actions,
+  isBatchSelected = false,
+  onToggleBatchSelect,
+  onStartBatchSelect,
+  selectionMode = false,
+  draggable = true,
+  onDragStart,
+  onDragEnd,
+  isDragging = false,
 }: Props) {
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [isLocalDragging, setIsLocalDragging] = useState(false);
+  const rowElementRef = useRef<HTMLDivElement>(null);
+  const isDraggingRef = useRef(false);
   const access = useTaskAccess(task);
+  const isRowDragging = isLocalDragging || isDragging;
   const done = isDone(task);
   const overdue = isOverdue(task, today);
   const meta = metaParts(task, context, today).join(' · ');
@@ -52,36 +82,297 @@ export function TaskRow({
       ? projectTone[task.project.color]
       : 'text-ink-muted';
 
+  const handleStartSelect = () => {
+    if (onStartBatchSelect) {
+      onStartBatchSelect(task);
+    } else if (onToggleBatchSelect) {
+      onToggleBatchSelect(task);
+    }
+  };
+
+  const longPress = useLongPress({
+    threshold: 1000,
+    moveTolerance: 10,
+    disabled: !onToggleBatchSelect,
+    onLongPress: handleStartSelect,
+    onClick: () => {
+      if (isDraggingRef.current) return;
+      if (selectionMode) {
+        onToggleBatchSelect?.(task);
+      } else {
+        onOpen(task);
+      }
+    },
+  });
+
+  const touchStateRef = useRef<{
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastY: number;
+    pill: HTMLElement | null;
+    isDragging: boolean;
+    timer: ReturnType<typeof setTimeout> | null;
+    selectionTimer: ReturnType<typeof setTimeout> | null;
+    didMove: boolean;
+  }>({
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastY: 0,
+    pill: null,
+    isDragging: false,
+    timer: null,
+    selectionTimer: null,
+    didMove: false,
+  });
+
+  // Non-passive native listener prevents viewport scroll during touch dragging
+  useEffect(() => {
+    const el = rowElementRef.current;
+    if (!el) return;
+
+    const onNativeTouchMove = (e: TouchEvent) => {
+      if (touchStateRef.current.isDragging) {
+        e.preventDefault();
+      }
+    };
+
+    el.addEventListener('touchmove', onNativeTouchMove, { passive: false });
+    return () => {
+      el.removeEventListener('touchmove', onNativeTouchMove);
+      if (touchStateRef.current.timer) clearTimeout(touchStateRef.current.timer);
+      if (touchStateRef.current.selectionTimer) clearTimeout(touchStateRef.current.selectionTimer);
+      if (touchStateRef.current.pill) touchStateRef.current.pill.remove();
+    };
+  }, []);
+
   return (
     <li
       data-testid="task-row"
       data-task-id={task.id}
       data-status={task.status}
-      className="list-none"
+      className={cn('list-none px-1', isRowDragging && 'opacity-40')}
     >
       <div
+        ref={rowElementRef}
+        role="button"
+        tabIndex={0}
+        aria-selected={isBatchSelected}
+        draggable={draggable}
+        onDragStart={(e) => {
+          if (!draggable) return;
+          const target = e.target as HTMLElement;
+          if (target.closest('button, [role=menu], input, a')) {
+            e.preventDefault();
+            return;
+          }
+          isDraggingRef.current = true;
+          setIsLocalDragging(true);
+          const ghost = createTaskDragGhost(task.title);
+          e.dataTransfer.setDragImage(ghost, 20, 16);
+          setTimeout(() => {
+            if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
+          }, 0);
+          e.dataTransfer.setData('text/plain', task.id);
+          e.dataTransfer.setData(
+            'application/json',
+            JSON.stringify({ id: task.id, title: task.title }),
+          );
+          e.dataTransfer.effectAllowed = 'move';
+          useTaskDragStore.getState().startDrag(task);
+          onDragStart?.(e, task);
+        }}
+        onDragEnd={(e) => {
+          setIsLocalDragging(false);
+          useTaskDragStore.getState().endDrag();
+          onDragEnd?.(e);
+          setTimeout(() => {
+            isDraggingRef.current = false;
+          }, 100);
+        }}
+        onTouchStart={(e) => {
+          if (!draggable) return;
+          const target = e.target as HTMLElement;
+          if (target.closest('button, [role=menu], input, a, [role=checkbox]')) return;
+
+          const touch = e.touches[0];
+          if (!touch) return;
+          const startX = touch.clientX;
+          const startY = touch.clientY;
+
+          if (touchStateRef.current.timer) clearTimeout(touchStateRef.current.timer);
+          if (touchStateRef.current.selectionTimer)
+            clearTimeout(touchStateRef.current.selectionTimer);
+
+          touchStateRef.current = {
+            startX,
+            startY,
+            lastX: startX,
+            lastY: startY,
+            pill: null,
+            isDragging: false,
+            didMove: false,
+            timer: setTimeout(() => {
+              const state = touchStateRef.current;
+              state.isDragging = true;
+              isDraggingRef.current = true;
+              setIsLocalDragging(true);
+
+              try {
+                if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+                  navigator.vibrate(25);
+                }
+              } catch {}
+
+              const pill = createTouchDragPill(task.title);
+              pill.style.transform = `translate3d(${startX - 30}px, ${startY - 40}px, 0)`;
+              state.pill = pill;
+              useTaskDragStore.getState().startDrag(task);
+              emitTaskDragMove(startX, startY);
+            }, 260),
+            selectionTimer: setTimeout(() => {
+              const state = touchStateRef.current;
+              if (!state.didMove && state.isDragging) {
+                if (state.pill) {
+                  state.pill.remove();
+                  state.pill = null;
+                }
+                state.isDragging = false;
+                setIsLocalDragging(false);
+                useTaskDragStore.getState().endDrag();
+                emitTaskDragCancel();
+
+                try {
+                  if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+                    navigator.vibrate([40, 40, 40]);
+                  }
+                } catch {}
+
+                handleStartSelect();
+              }
+            }, 850),
+          };
+        }}
+        onTouchMove={(e) => {
+          const touch = e.touches[0];
+          if (!touch) return;
+          const state = touchStateRef.current;
+          state.lastX = touch.clientX;
+          state.lastY = touch.clientY;
+
+          const dist = Math.hypot(touch.clientX - state.startX, touch.clientY - state.startY);
+          if (dist > 8) {
+            state.didMove = true;
+            if (state.timer && !state.isDragging) {
+              clearTimeout(state.timer);
+              state.timer = null;
+            }
+            if (state.selectionTimer) {
+              clearTimeout(state.selectionTimer);
+              state.selectionTimer = null;
+            }
+          }
+
+          if (state.isDragging) {
+            if (state.pill) {
+              state.pill.style.transform = `translate3d(${touch.clientX - 30}px, ${touch.clientY - 40}px, 0)`;
+            }
+            emitTaskDragMove(touch.clientX, touch.clientY);
+          }
+        }}
+        onTouchEnd={(e) => {
+          const state = touchStateRef.current;
+          if (state.timer) clearTimeout(state.timer);
+          if (state.selectionTimer) clearTimeout(state.selectionTimer);
+
+          if (state.isDragging) {
+            if (state.pill) {
+              state.pill.remove();
+              state.pill = null;
+            }
+            state.isDragging = false;
+            setIsLocalDragging(false);
+            const endTouch = e.changedTouches[0];
+            const endX = endTouch ? endTouch.clientX : state.lastX;
+            const endY = endTouch ? endTouch.clientY : state.lastY;
+            emitTaskDragDrop(endX, endY);
+            setTimeout(() => {
+              isDraggingRef.current = false;
+            }, 100);
+          }
+        }}
+        onTouchCancel={() => {
+          const state = touchStateRef.current;
+          if (state.timer) clearTimeout(state.timer);
+          if (state.selectionTimer) clearTimeout(state.selectionTimer);
+          if (state.isDragging) {
+            if (state.pill) {
+              state.pill.remove();
+              state.pill = null;
+            }
+            state.isDragging = false;
+            setIsLocalDragging(false);
+            useTaskDragStore.getState().endDrag();
+            emitTaskDragCancel();
+            setTimeout(() => {
+              isDraggingRef.current = false;
+            }, 100);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (selectionMode) {
+              onToggleBatchSelect?.(task);
+            } else {
+              onOpen(task);
+            }
+          }
+        }}
+        onPointerDown={longPress.onPointerDown}
+        onPointerMove={longPress.onPointerMove}
+        onPointerUp={longPress.onPointerUp}
+        onPointerCancel={longPress.onPointerCancel}
+        onContextMenu={longPress.onContextMenu}
+        onClick={longPress.onClick}
         className={cn(
-          'flex items-start gap-3',
+          'group/row flex cursor-pointer touch-pan-y select-none items-start gap-3 transition-all',
+          draggable && 'cursor-grab active:cursor-grabbing',
+          isDragging && 'border-primary ring-primary scale-[0.98] border-dashed ring-1',
           variant === 'card'
-            ? 'bg-surface border-line rounded-card border px-4 py-3.5'
-            : 'border-line border-b py-4',
-          selected && variant === 'card' && 'border-focus ring-focus ring-1',
+            ? 'bg-surface border-line rounded-card border px-4 py-3.5 md:px-5'
+            : 'border-line rounded-lg border-b px-3 py-3.5 md:px-4',
+          isBatchSelected &&
+            variant === 'card' &&
+            'bg-primary/10 border-primary ring-primary/40 shadow-sm ring-1',
+          isBatchSelected &&
+            variant === 'plain' &&
+            'bg-primary/10 border-primary/40 ring-primary/20 rounded-lg ring-1',
+          selected && !isBatchSelected && variant === 'card' && 'border-focus ring-focus ring-1',
+          longPress.isPressing && 'scale-[0.99] transition-transform duration-200',
         )}
       >
-        <Checkbox
-          shape="circle"
-          className="mt-0.5"
-          checked={done}
-          disabled={!access.canChangeStatus}
-          onChange={() => actions.toggleDone(task)}
-          aria-label={done ? `Mark “${task.title}” as not done` : `Mark “${task.title}” as done`}
-        />
-        <button
-          type="button"
-          onClick={() => onOpen(task)}
-          className="rounded-chip min-w-0 flex-1 text-left"
-          aria-label={`Open ${task.title}`}
+        <div
+          onPointerDown={(e) => {
+            if (!selectionMode) e.stopPropagation();
+          }}
+          onClick={(e) => {
+            if (!selectionMode) {
+              e.stopPropagation();
+            }
+          }}
         >
+          <Checkbox
+            shape="circle"
+            className={cn('mt-0.5 shrink-0', selectionMode && 'pointer-events-none')}
+            checked={done}
+            disabled={!access.canChangeStatus}
+            onChange={() => actions.toggleDone(task)}
+            aria-label={done ? `Mark “${task.title}” as not done` : `Mark “${task.title}” as done`}
+          />
+        </div>
+        <div className="rounded-chip min-w-0 flex-1 text-left" aria-label={task.title}>
           <span
             data-testid="task-title"
             className={cn(
@@ -112,85 +403,100 @@ export function TaskRow({
               meta
             )}
           </span>
-        </button>
+        </div>
 
-        {variant === 'card' ? (
-          done ? (
-            <Button
-              variant="ghost"
-              className="h-8 px-2 max-md:hidden"
-              onClick={() => actions.toggleDone(task)}
-            >
-              Restore
-            </Button>
-          ) : (
-            <div className="text-caption w-24 shrink-0 text-right leading-5 max-md:hidden">
-              <p className={task.status === 'IN_PROGRESS' ? 'text-lavender' : 'text-ink-muted'}>
-                {TASK_STATUS_LABEL[task.status]}
-              </p>
-              <p className={task.priority === 'HIGH' ? 'text-lavender' : 'text-ink-muted'}>
-                {PRIORITY_LABEL[task.priority]}
-              </p>
-            </div>
-          )
-        ) : task.priority === 'HIGH' && !done ? (
-          <Icon
-            name="flag"
-            size="sm"
-            className="text-lavender mt-1 shrink-0 max-md:hidden"
-            label="High priority"
-          />
-        ) : null}
-
-        <DropdownMenu
-          trigger={
-            <IconButton
-              icon="more"
-              label={`Actions for ${task.title}`}
-              variant="ghost"
-              tooltip={false}
-              className="-my-1 -mr-2 size-9"
+        <div
+          className="flex shrink-0 items-center gap-2"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {variant === 'card' ? (
+            done ? (
+              <Button
+                variant="ghost"
+                className="h-8 px-2 max-md:hidden"
+                onClick={() => actions.toggleDone(task)}
+              >
+                Restore
+              </Button>
+            ) : (
+              <div className="text-caption w-24 shrink-0 text-right leading-5 max-md:hidden">
+                <p className={task.status === 'IN_PROGRESS' ? 'text-lavender' : 'text-ink-muted'}>
+                  {TASK_STATUS_LABEL[task.status]}
+                </p>
+                <p className={PRIORITY_COLOR[task.priority]}>{PRIORITY_LABEL[task.priority]}</p>
+              </div>
+            )
+          ) : !done ? (
+            <Icon
+              name="flag"
+              size="sm"
+              className={cn(PRIORITY_COLOR[task.priority], 'mt-1 shrink-0 max-md:hidden')}
+              label={`${PRIORITY_LABEL[task.priority]} priority`}
             />
-          }
-          items={[
-            {
-              key: 'open',
-              label: 'Open details',
-              icon: 'folderOpen',
-              onSelect: () => onOpen(task),
-            },
-            {
-              key: 'edit',
-              label: 'Edit task',
-              icon: 'edit',
-              disabled: !access.canEdit,
-              onSelect: () => actions.edit(task),
-            },
-            {
-              key: 'done',
-              label: done ? 'Mark as not done' : 'Mark as done',
-              icon: 'completed',
-              disabled: !access.canChangeStatus,
-              onSelect: () => actions.toggleDone(task),
-            },
-            ...(PRIORITY as readonly Priority[]).map((p) => ({
-              key: `p-${p}`,
-              label: `Priority: ${PRIORITY_LABEL[p]}`,
-              icon: 'flag' as const,
-              selected: task.priority === p,
-              disabled: !access.canEdit,
-              onSelect: () => actions.setPriority(task, p),
-            })),
-            {
-              key: 'delete',
-              label: 'Delete task…',
-              icon: 'delete',
-              destructive: true,
-              disabled: !access.canDelete,
-              onSelect: () => setConfirmDelete(true),
-            },
-          ]}
-        />
+          ) : null}
+
+          <DropdownMenu
+            trigger={
+              <IconButton
+                icon="more"
+                label={`Actions for ${task.title}`}
+                variant="ghost"
+                tooltip={false}
+                className="-my-1 -mr-2 size-9"
+              />
+            }
+            items={[
+              ...(onToggleBatchSelect
+                ? [
+                    {
+                      key: 'select',
+                      label: isBatchSelected ? 'Deselect task' : 'Select task',
+                      icon: 'check' as const,
+                      onSelect: () => onToggleBatchSelect(task),
+                    },
+                  ]
+                : []),
+              {
+                key: 'open',
+                label: 'Open details',
+                icon: 'folderOpen',
+                onSelect: () => onOpen(task),
+              },
+              {
+                key: 'edit',
+                label: 'Edit task',
+                icon: 'edit',
+                disabled: !access.canEdit,
+                onSelect: () => actions.edit(task),
+              },
+              {
+                key: 'done',
+                label: done ? 'Mark as not done' : 'Mark as done',
+                icon: 'completed',
+                disabled: !access.canChangeStatus,
+                onSelect: () => actions.toggleDone(task),
+              },
+              ...(PRIORITY as readonly Priority[]).map((p) => ({
+                key: `p-${p}`,
+                label: `Priority: ${PRIORITY_LABEL[p]}`,
+                icon: 'flag' as const,
+                iconClassName: PRIORITY_COLOR[p],
+                selected: task.priority === p,
+                disabled: !access.canEdit,
+                onSelect: () => actions.setPriority(task, p),
+              })),
+              {
+                key: 'delete',
+                label: 'Delete task…',
+                icon: 'delete',
+                destructive: true,
+                disabled: !access.canDelete,
+                onSelect: () => setConfirmDelete(true),
+              },
+            ]}
+          />
+        </div>
       </div>
       <ConfirmDeleteDialog
         task={task}

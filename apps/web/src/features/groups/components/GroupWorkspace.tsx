@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import {
   TASK_STATUS,
   type GroupMemberDto,
@@ -98,7 +98,8 @@ export function GroupWorkspace({ groupId }: { groupId: string }) {
 
   const isAdmin = group.role === 'ADMIN';
   const admins = group.members.filter((m) => m.role === 'ADMIN').map((m) => m.name);
-  const from = encodeURIComponent(`/groups/${group.id}`);
+  const location = useLocation();
+  const from = encodeURIComponent(location.pathname + location.search);
   const row = (t: TaskDto) => (
     <TaskRow
       key={t.id}
@@ -183,12 +184,13 @@ export function GroupWorkspace({ groupId }: { groupId: string }) {
               {group.projectCount === 1 ? '' : 's'}
             </p>
             {isAdmin ? (
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="mt-4 flex max-w-sm flex-wrap gap-3 sm:flex-nowrap">
                 <Button
                   variant="primary"
                   leadingIcon="add"
                   onClick={() => nav(`/tasks/new?groupId=${group.id}&from=${from}`)}
                   data-testid="add-group-task"
+                  className="min-w-[140px] flex-1 justify-center"
                 >
                   Add task
                 </Button>
@@ -196,6 +198,7 @@ export function GroupWorkspace({ groupId }: { groupId: string }) {
                   leadingIcon="invite"
                   onClick={() => nav(`/groups/${group.id}/invite`)}
                   data-testid="invite-members"
+                  className="min-w-[140px] flex-1 justify-center"
                 >
                   Invite members
                 </Button>

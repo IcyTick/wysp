@@ -10,9 +10,11 @@ interface UiState {
   theme: ThemePreference;
   sidebarCollapsed: boolean;
   reduceMotion: boolean;
+  deletionEffects: boolean;
   setTheme: (theme: ThemePreference) => void;
   toggleSidebar: () => void;
   setReduceMotion: (value: boolean) => void;
+  setDeletionEffects: (value: boolean) => void;
 }
 
 export const useUiStore = create<UiState>()(
@@ -21,9 +23,11 @@ export const useUiStore = create<UiState>()(
       theme: 'dark',
       sidebarCollapsed: false,
       reduceMotion: false,
+      deletionEffects: true,
       setTheme: (theme) => set({ theme }),
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
       setReduceMotion: (reduceMotion) => set({ reduceMotion }),
+      setDeletionEffects: (deletionEffects) => set({ deletionEffects }),
     }),
     { name: 'wysp-ui' },
   ),

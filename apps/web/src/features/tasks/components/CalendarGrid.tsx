@@ -1,9 +1,9 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TaskDto } from '@wysp/shared';
 import { cn } from '@/shared/lib/cn';
-import { formatLong, monthGrid, weekdayLabel } from '@/shared/lib/dates';
+import { addDays, formatLong, monthGrid, WEEKDAY_LABELS } from '@/shared/lib/dates';
 import { Icon } from '@/shared/ui';
-import { isDone, isOverdue, projectTone } from '../lib/display';
+import { PRIORITY_BG, isDone, isOverdue, projectTone } from '../lib/display';
 
 interface Props {
   month: string; // YYYY-MM
@@ -11,29 +11,230 @@ interface Props {
   today: string;
   selected: string;
   onSelect: (iso: string) => void;
+  selectedTaskId?: string | null;
+  onSelectTask?: (task: TaskDto) => void;
 }
 
-const MON = '2026-10-19'; // any Monday: used only to get the localized weekday names
-const weekdays = Array.from({ length: 7 }, (_, i) => {
-  const d = new Date(2026, 9, 19 + i);
-  return weekdayLabel(
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
-  );
-});
-void MON;
+const weekdays = WEEKDAY_LABELS;
+
+interface WeekTaskSlot {
+  task: TaskDto;
+  isMultiDay: boolean;
+  isStart: boolean;
+  isEnd: boolean;
+  isFirstDayInWeek: boolean;
+  spanInWeek: number;
+}
+
+const PRIORITY_RANK: Record<string, number> = {
+  HIGH: 0,
+  MEDIUM: 1,
+  LOW: 2,
+};
+
+function allocateWeekSlots(week: string[], tasks: TaskDto[]): (WeekTaskSlot | null)[][] {
+  const wStart = week[0]!;
+  const wEnd = week[6]!;
+
+  const weekTasks: {
+    task: TaskDto;
+    startCol: number;
+    endCol: number;
+    isMultiDay: boolean;
+    spanInWeek: number;
+  }[] = [];
+
+  for (const t of tasks) {
+    const start = t.startDate ?? t.dueDate;
+    const end = t.dueDate ?? t.startDate;
+    if (!start || !end) continue;
+    if (start > wEnd || end < wStart) continue;
+
+    const isMultiDay = Boolean(t.startDate && t.dueDate && t.startDate < t.dueDate);
+    let startCol = start < wStart ? 0 : week.indexOf(start);
+    let endCol = end > wEnd ? 6 : week.indexOf(end);
+    if (startCol === -1) startCol = 0;
+    if (endCol === -1) endCol = 6;
+    if (startCol > endCol) continue;
+
+    weekTasks.push({
+      task: t,
+      startCol,
+      endCol,
+      isMultiDay,
+      spanInWeek: endCol - startCol + 1,
+    });
+  }
+
+  // Priority order: HIGH (0) top to LOW (2) bottom, then multi-day, longer spans first
+  weekTasks.sort((a, b) => {
+    const rankA = PRIORITY_RANK[a.task.priority] ?? 1;
+    const rankB = PRIORITY_RANK[b.task.priority] ?? 1;
+    if (rankA !== rankB) {
+      return rankA - rankB;
+    }
+
+    if (a.isMultiDay !== b.isMultiDay) {
+      return a.isMultiDay ? -1 : 1;
+    }
+    if (a.spanInWeek !== b.spanInWeek) {
+      return b.spanInWeek - a.spanInWeek;
+    }
+
+    const startA = a.task.startDate ?? a.task.dueDate ?? '';
+    const startB = b.task.startDate ?? b.task.dueDate ?? '';
+    if (startA !== startB) {
+      return startA.localeCompare(startB);
+    }
+
+    const endA = a.task.dueDate ?? a.task.startDate ?? '';
+    const endB = b.task.dueDate ?? b.task.startDate ?? '';
+    if (endA !== endB) {
+      return endA.localeCompare(endB);
+    }
+
+    return a.task.id.localeCompare(b.task.id);
+  });
+
+  const tracks: (WeekTaskSlot | null)[][] = [];
+
+  for (const item of weekTasks) {
+    const { task, startCol, endCol, isMultiDay } = item;
+    const taskRank = PRIORITY_RANK[task.priority] ?? 1;
+
+    // Minimum slot: in every column from startCol to endCol, if there is already a higher priority task,
+    // this task must be placed BELOW it (slot > existing slot).
+    let minSlot = 0;
+    for (let c = startCol; c <= endCol; c++) {
+      for (let s = 0; s < tracks.length; s++) {
+        const existing = tracks[s]?.[c];
+        if (existing) {
+          const exRank = PRIORITY_RANK[existing.task.priority] ?? 1;
+          if (exRank < taskRank && s + 1 > minSlot) {
+            minSlot = s + 1;
+          }
+        }
+      }
+    }
+
+    let slotIndex = minSlot;
+    while (true) {
+      if (slotIndex >= tracks.length) {
+        tracks.push(new Array(7).fill(null));
+      }
+      let fits = true;
+      for (let c = startCol; c <= endCol; c++) {
+        if (tracks[slotIndex]![c] !== null) {
+          fits = false;
+          break;
+        }
+        // Also ensure no existing task above slotIndex in column c has lower priority than this task
+        for (let s = 0; s < slotIndex; s++) {
+          const existingAbove = tracks[s]?.[c];
+          if (existingAbove) {
+            const exRank = PRIORITY_RANK[existingAbove.task.priority] ?? 1;
+            if (exRank > taskRank) {
+              fits = false;
+              break;
+            }
+          }
+        }
+        if (!fits) break;
+      }
+      if (fits) break;
+      slotIndex++;
+    }
+
+    for (let c = startCol; c <= endCol; c++) {
+      const iso = week[c]!;
+      const isStart = iso === task.startDate;
+      const isEnd = iso === task.dueDate;
+      const isFirstDayInWeek = c === startCol;
+      const remainingSpan = endCol - c + 1;
+
+      tracks[slotIndex]![c] = {
+        task,
+        isMultiDay,
+        isStart,
+        isEnd,
+        isFirstDayInWeek,
+        spanInWeek: remainingSpan,
+      };
+    }
+  }
+
+  return tracks;
+}
 
 /**
- * Month view, Monday-first. ≥768px: each day lists up to 2 task chips (+n more). <768px: compact numbers with
- * indicators (! overdue · ✓ completed · dots for tasks) and the chosen day's tasks are listed below the grid.
- * Due-date states are never colour-only: overdue has "!", completed has ✓ and strike-through.
+ * Month view, Saturday-first.
+ * - At most 3 tasks displayed per cell in priority order (high at top to low at bottom).
+ * - Lower tasks sit under upper tasks in the column, moving over on hover to reveal the title.
+ * - Multi-day tasks form continuous horizontal bands across cells, with title flowing horizontally.
  */
-export function CalendarGrid({ month, tasks, today, selected, onSelect }: Props) {
+export function CalendarGrid({
+  month,
+  tasks,
+  today,
+  selected,
+  onSelect,
+  selectedTaskId,
+  onSelectTask,
+}: Props) {
+  const [hoveredTaskId, setHoveredTaskId] = useState<string | null>(null);
+  const hoverTimeoutRef = useRef<number | null>(null);
+
+  const handleMouseEnterTask = (taskId: string) => {
+    if (hoverTimeoutRef.current) {
+      window.clearTimeout(hoverTimeoutRef.current);
+      hoverTimeoutRef.current = null;
+    }
+    setHoveredTaskId(taskId);
+  };
+
+  const handleMouseLeaveTask = (taskId: string) => {
+    if (hoverTimeoutRef.current) {
+      window.clearTimeout(hoverTimeoutRef.current);
+    }
+    hoverTimeoutRef.current = window.setTimeout(() => {
+      setHoveredTaskId((cur) => (cur === taskId ? null : cur));
+    }, 40);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimeoutRef.current) {
+        window.clearTimeout(hoverTimeoutRef.current);
+      }
+    };
+  }, []);
+
   const weeks = useMemo(() => monthGrid(month), [month]);
   const byDay = useMemo(() => {
     const m = new Map<string, TaskDto[]>();
-    for (const t of tasks) if (t.dueDate) m.set(t.dueDate, [...(m.get(t.dueDate) ?? []), t]);
+    for (const t of tasks) {
+      if (t.startDate && t.dueDate) {
+        let cur = t.startDate;
+        if (cur <= t.dueDate) {
+          while (cur <= t.dueDate) {
+            m.set(cur, [...(m.get(cur) ?? []), t]);
+            cur = addDays(cur, 1);
+          }
+        } else {
+          m.set(t.startDate, [...(m.get(t.startDate) ?? []), t]);
+        }
+      } else if (t.startDate) {
+        m.set(t.startDate, [...(m.get(t.startDate) ?? []), t]);
+      } else if (t.dueDate) {
+        m.set(t.dueDate, [...(m.get(t.dueDate) ?? []), t]);
+      }
+    }
     return m;
   }, [tasks]);
+
+  const weekAllocations = useMemo(() => {
+    return weeks.map((week) => allocateWeekSlots(week, tasks));
+  }, [weeks, tasks]);
 
   return (
     <table
@@ -56,98 +257,253 @@ export function CalendarGrid({ month, tasks, today, selected, onSelect }: Props)
         </tr>
       </thead>
       <tbody>
-        {weeks.map((week) => (
-          <tr key={week[0]}>
-            {week.map((iso, i) => {
-              const inMonth = iso.startsWith(month);
-              const list = byDay.get(iso) ?? [];
-              const open = list.filter((t) => !isDone(t));
-              const overdue = list.some((t) => isOverdue(t, today));
-              const allDone = list.length > 0 && open.length === 0;
-              const isToday = iso === today;
-              const isSel = iso === selected;
-              const day = Number(iso.slice(8));
-              return (
-                <td
-                  key={iso}
-                  className={cn('border-line p-0 align-top', i < 6 && 'border-r', 'border-b')}
-                >
-                  <button
-                    type="button"
-                    onClick={() => onSelect(iso)}
-                    aria-pressed={isSel}
-                    aria-label={`${formatLong(iso)}${isToday ? ', today' : ''}, ${list.length} task${list.length === 1 ? '' : 's'}${overdue ? ', has overdue' : ''}`}
-                    data-date={iso}
-                    data-testid="calendar-day"
+        {weeks.map((week, wIdx) => {
+          const tracks = weekAllocations[wIdx] ?? [];
+          return (
+            <tr key={week[0]}>
+              {week.map((iso, i) => {
+                const inMonth = iso.startsWith(month);
+                const list = byDay.get(iso) ?? [];
+                const open = list.filter((t) => !isDone(t));
+                const overdue = list.some((t) => isOverdue(t, today));
+                const allDone = list.length > 0 && open.length === 0;
+                const isToday = iso === today;
+                const isSel = iso === selected;
+                const day = Number(iso.slice(8));
+
+                // Compute slots for column i
+                const daySlots = tracks.map((track) => track[i] ?? null);
+                const totalDayTasks = daySlots.filter(Boolean).length;
+
+                // At most 3 tasks rendered in the cell
+                let renderedTaskCount = 0;
+                const slotsToRender: (WeekTaskSlot | null)[] = [];
+                for (let s = 0; s < daySlots.length; s++) {
+                  const item = daySlots[s] ?? null;
+                  if (item !== null) {
+                    if (renderedTaskCount >= 3) break;
+                    renderedTaskCount++;
+                  }
+                  slotsToRender.push(item);
+                }
+                while (
+                  slotsToRender.length > 0 &&
+                  slotsToRender[slotsToRender.length - 1] === null
+                ) {
+                  slotsToRender.pop();
+                }
+
+                const hiddenCount = totalDayTasks - renderedTaskCount;
+
+                return (
+                  <td
+                    key={iso}
                     className={cn(
-                      'flex w-full flex-col items-stretch gap-1 p-1.5 text-left transition-colors max-md:h-14 max-md:items-center md:min-h-28 md:p-2',
-                      inMonth
-                        ? 'bg-surface hover:bg-surface-raised'
-                        : 'bg-bg text-ink-subtle hover:bg-surface',
-                      isSel && 'outline-focus outline-2 -outline-offset-2',
+                      'border-line relative p-0 align-top',
+                      i < 6 && 'border-r',
+                      'border-b',
                     )}
                   >
-                    <span className="flex items-center gap-1.5">
-                      <span
-                        className={cn(
-                          'text-caption inline-flex size-6 items-center justify-center rounded-full font-medium',
-                          isToday
-                            ? 'bg-primary text-primary-fg'
-                            : inMonth
-                              ? 'text-ink'
-                              : 'text-ink-subtle',
-                        )}
-                      >
-                        {day}
-                      </span>
-                      {isToday ? (
-                        <span className="text-caption text-link max-md:hidden">Today</span>
-                      ) : null}
-                    </span>
-                    {/* mobile indicators */}
-                    <span className="flex h-3 items-center gap-0.5 md:hidden" aria-hidden="true">
-                      {overdue ? (
-                        <span className="text-amber text-[10px] font-bold leading-none">!</span>
-                      ) : null}
-                      {allDone ? (
-                        <Icon name="check" size="sm" className="text-accent size-3" />
-                      ) : list.length ? (
-                        Array.from({ length: Math.min(list.length, 3) }, (_, k) => (
-                          <span key={k} className="bg-primary size-1.5 rounded-full" />
-                        ))
-                      ) : null}
-                    </span>
-                    {/* desktop chips */}
-                    <span className="flex min-w-0 flex-col gap-1 max-md:hidden">
-                      {list.slice(0, 2).map((t) => (
+                    {/* Underlying cell button: only hovers and selects on empty cell space */}
+                    <button
+                      type="button"
+                      onClick={() => onSelect(iso)}
+                      aria-pressed={isSel}
+                      aria-label={`${formatLong(iso)}${isToday ? ', today' : ''}, ${list.length} task${list.length === 1 ? '' : 's'}${overdue ? ', has overdue' : ''}`}
+                      data-date={iso}
+                      data-testid="calendar-day"
+                      className={cn(
+                        'absolute inset-0 size-full text-left transition-colors',
+                        inMonth
+                          ? 'bg-surface hover:bg-surface-raised'
+                          : 'bg-bg text-ink-subtle hover:bg-surface',
+                        isSel && 'outline-focus outline-2 -outline-offset-2',
+                      )}
+                    />
+
+                    {/* Foreground content: pointer-events-none so empty space clicks/hovers the underlying button */}
+                    <div className="pointer-events-none relative flex w-full flex-col items-stretch gap-1 p-1.5 text-left max-md:h-14 max-md:items-center md:min-h-28 md:p-2">
+                      <span className="flex items-center gap-1.5">
                         <span
-                          key={t.id}
                           className={cn(
-                            'text-caption bg-nav-active/60 flex items-center gap-1 truncate rounded-[6px] px-1.5 py-0.5',
-                            t.project ? projectTone[t.project.color] : 'text-ink-muted',
-                            isDone(t) && 'line-through opacity-70',
+                            'text-caption inline-flex size-6 items-center justify-center rounded-full font-medium',
+                            isToday
+                              ? 'bg-primary text-primary-fg'
+                              : inMonth
+                                ? 'text-ink'
+                                : 'text-ink-subtle',
                           )}
                         >
-                          {isOverdue(t, today) ? (
-                            <span className="text-amber font-bold">!</span>
-                          ) : isDone(t) ? (
-                            <Icon name="check" size="sm" className="size-3 shrink-0" />
-                          ) : null}
-                          <span className="truncate">{t.title}</span>
+                          {day}
                         </span>
-                      ))}
-                      {list.length > 2 ? (
-                        <span className="text-caption text-ink-muted px-1.5">
-                          +{list.length - 2} more
-                        </span>
-                      ) : null}
-                    </span>
-                  </button>
-                </td>
-              );
-            })}
-          </tr>
-        ))}
+                        {isToday ? (
+                          <span className="text-caption text-link max-md:hidden">Today</span>
+                        ) : null}
+                      </span>
+
+                      {/* mobile indicators */}
+                      <span className="flex h-3 items-center gap-0.5 md:hidden" aria-hidden="true">
+                        {overdue ? (
+                          <span className="text-amber text-[10px] font-bold leading-none">!</span>
+                        ) : null}
+                        {allDone ? (
+                          <Icon name="check" size="sm" className="text-accent size-3" />
+                        ) : list.length ? (
+                          Array.from({ length: Math.min(list.length, 3) }, (_, k) => (
+                            <span key={k} className="bg-primary size-1.5 rounded-full" />
+                          ))
+                        ) : null}
+                      </span>
+
+                      {/* desktop chips: pointer-events-none container, task chips have pointer-events-auto */}
+                      <span className="pointer-events-none -mx-1.5 flex min-w-0 flex-col max-md:hidden md:-mx-2">
+                        {slotsToRender.map((slotItem, slotIndex) => {
+                          if (!slotItem) {
+                            return (
+                              <div
+                                key={`spacer-${slotIndex}`}
+                                className={cn('h-6', slotIndex > 0 && '-mt-2')}
+                                aria-hidden="true"
+                              />
+                            );
+                          }
+                          const {
+                            task: t,
+                            isMultiDay,
+                            isStart,
+                            isEnd,
+                            isFirstDayInWeek,
+                            spanInWeek,
+                          } = slotItem;
+                          const taskOverdue = isOverdue(t, today);
+                          const taskDone = isDone(t);
+
+                          const segmentClasses = cn(
+                            !isMultiDay && 'rounded-[6px] mx-1 md:mx-1.5 border border-current/25',
+                            isMultiDay &&
+                              isStart &&
+                              isEnd &&
+                              'rounded-[6px] mx-1 md:mx-1.5 border border-current/25',
+                            isMultiDay &&
+                              isStart &&
+                              !isEnd &&
+                              cn(
+                                'rounded-l-[6px] rounded-r-none ml-1 md:ml-1.5 border-l border-y border-r-0 border-current/25',
+                                i < 6 ? 'mr-0 -mr-[1px]' : 'mr-0',
+                              ),
+                            isMultiDay &&
+                              !isStart &&
+                              !isEnd &&
+                              cn(
+                                'rounded-none ml-0 border-x-0 border-y border-current/25',
+                                i < 6 ? 'mr-0 -mr-[1px]' : 'mr-0',
+                              ),
+                            isMultiDay &&
+                              !isStart &&
+                              isEnd &&
+                              'rounded-r-[6px] rounded-l-none ml-0 mr-1 md:mr-1.5 border-r border-y border-l-0 border-current/25',
+                          );
+
+                          // Priority stacking: Track 0 is highest, Track 1 middle, Track 2 bottom.
+                          // Within the same track, earlier days have slightly higher z-index (7 - i)
+                          // so overflowing text from earlier days renders above later days' backgrounds.
+                          const trackBaseZ = slotIndex === 0 ? 30 : slotIndex === 1 ? 20 : 10;
+                          const stackingZ = trackBaseZ + (7 - i);
+
+                          const isTaskHovered = hoveredTaskId === t.id;
+                          const isTaskSelected = selectedTaskId === t.id;
+                          const isActive = isTaskHovered || isTaskSelected;
+
+                          return (
+                            <span
+                              key={t.id}
+                              role="button"
+                              tabIndex={0}
+                              data-task-id={t.id}
+                              title={`${t.title}${t.startDate && t.dueDate ? ` (${t.startDate} – ${t.dueDate})` : ''}`}
+                              style={{ ['--slot-z' as string]: stackingZ }}
+                              onMouseEnter={() => handleMouseEnterTask(t.id)}
+                              onMouseLeave={() => handleMouseLeaveTask(t.id)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSelectTask?.(t);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  onSelectTask?.(t);
+                                }
+                              }}
+                              className={cn(
+                                'group/chip text-caption bg-surface-raised shadow-xs pointer-events-auto relative flex h-6 cursor-pointer select-none items-center px-1.5 py-0.5 transition-all duration-150',
+                                'z-[var(--slot-z)]',
+                                slotIndex > 0 && '-mt-2',
+                                // Active / Hover / Selected states:
+                                isActive && [
+                                  '!z-50 -translate-y-1 shadow-md',
+                                  !isMultiDay && 'translate-x-1.5',
+                                  isMultiDay && 'border-current/50',
+                                ],
+                                isTaskSelected &&
+                                  'ring-focus border-focus/80 font-semibold shadow-lg ring-2',
+                                !isActive && [
+                                  !isMultiDay &&
+                                    'hover:ring-focus/40 hover:!z-50 hover:-translate-y-1 hover:translate-x-1.5 hover:shadow-md hover:ring-1',
+                                  isMultiDay &&
+                                    'hover:border-current/50 hover:!z-50 hover:-translate-y-1 hover:shadow-md',
+                                ],
+                                t.project ? projectTone[t.project.color] : 'text-ink',
+                                taskDone && 'line-through opacity-70',
+                                segmentClasses,
+                              )}
+                            >
+                              {isFirstDayInWeek ? (
+                                <span
+                                  className="pointer-events-none relative flex min-w-0 items-center gap-1"
+                                  style={
+                                    spanInWeek > 1
+                                      ? {
+                                          width: `calc(${spanInWeek * 100}% + ${(spanInWeek - 1) * 2}px - 10px)`,
+                                          maxWidth: `calc(${spanInWeek * 100}% + ${(spanInWeek - 1) * 2}px - 10px)`,
+                                        }
+                                      : undefined
+                                  }
+                                >
+                                  {taskOverdue ? (
+                                    <span className="text-amber shrink-0 font-bold">!</span>
+                                  ) : taskDone ? (
+                                    <Icon name="check" size="sm" className="size-3 shrink-0" />
+                                  ) : (
+                                    <span
+                                      className={cn(
+                                        PRIORITY_BG[t.priority],
+                                        'size-1.5 shrink-0 rounded-full',
+                                      )}
+                                    />
+                                  )}
+                                  <span className="truncate font-medium">{t.title}</span>
+                                </span>
+                              ) : null}
+                            </span>
+                          );
+                        })}
+                        {hiddenCount > 0 ? (
+                          <span
+                            key="overflow"
+                            className="text-caption text-ink-muted pointer-events-none truncate px-2 py-0.5 font-medium"
+                          >
+                            +{hiddenCount} more
+                          </span>
+                        ) : null}
+                      </span>
+                    </div>
+                  </td>
+                );
+              })}
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );

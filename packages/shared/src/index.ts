@@ -33,7 +33,20 @@ export const THEME_PREFERENCE = ['light', 'dark', 'system'] as const;
 export type ThemePreference = (typeof THEME_PREFERENCE)[number];
 
 /** Project colour swatches (4 dots on the Add/Edit project forms). */
-export const PROJECT_COLOR = ['LAVENDER', 'CYAN', 'AMBER', 'MINT'] as const;
+export const PROJECT_COLOR = [
+  'LAVENDER',
+  'CYAN',
+  'AMBER',
+  'MINT',
+  'ROSE',
+  'INDIGO',
+  'EMERALD',
+  'CORAL',
+  'SKY',
+  'VIOLET',
+  'SLATE',
+  'GOLD',
+] as const;
 export type ProjectColor = (typeof PROJECT_COLOR)[number];
 
 export const PROJECT_STATUS = ['ACTIVE', 'ARCHIVED'] as const;
@@ -97,6 +110,32 @@ export interface ApiUser {
   email: string;
   name: string;
   personalWorkspaceId: string;
+}
+
+export interface UserSettingsDto {
+  theme: ThemePreference;
+  dueReminders: boolean;
+  groupAssignments: boolean;
+  reduceMotion: boolean;
+  alwaysShowFocus: boolean;
+  keyboardShortcuts: boolean;
+  timeZone: string;
+  updatedAt: string;
+}
+
+export interface UpdateUserSettingsDto {
+  theme?: ThemePreference;
+  dueReminders?: boolean;
+  groupAssignments?: boolean;
+  reduceMotion?: boolean;
+  alwaysShowFocus?: boolean;
+  keyboardShortcuts?: boolean;
+  timeZone?: string;
+}
+
+export interface UpdateProfileDto {
+  name?: string;
+  email?: string;
 }
 
 export * from './tasks';

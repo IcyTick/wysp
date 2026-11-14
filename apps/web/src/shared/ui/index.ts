@@ -3,6 +3,7 @@ export * from './Logo';
 export * from './Button';
 export * from './IconButton';
 export * from './Field';
+export * from './DateTimePicker';
 export * from './Checkbox';
 export * from './Switch';
 export * from './SegmentedControl';

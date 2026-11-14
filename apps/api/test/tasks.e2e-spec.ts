@@ -117,6 +117,8 @@ describe('tasks API', () => {
         priority: 'MEDIUM',
         projectId: null,
         project: null,
+        startDate: null,
+        startTime: null,
         dueDate: null,
         dueTime: null,
         tags: [],
@@ -144,6 +146,35 @@ describe('tasks API', () => {
       const noDate = await api(jamie).post('/tasks', { title: 'x', dueTime: '10:00' });
       expect(noDate.body.details).toEqual([
         { field: 'dueTime', messages: ['Add a due date to set a time.'] },
+      ]);
+      const noStartDate = await api(jamie).post('/tasks', { title: 'x', startTime: '09:00' });
+      expect(noStartDate.body.details).toEqual([
+        { field: 'startTime', messages: ['Add a start date to set a time.'] },
+      ]);
+      const startDateNoDueDate = await api(jamie).post('/tasks', {
+        title: 'x',
+        startDate: '2026-10-25',
+      });
+      expect(startDateNoDueDate.body.details).toEqual([
+        { field: 'dueDate', messages: ['Add a due date when a start date is set.'] },
+      ]);
+      const invertedDates = await api(jamie).post('/tasks', {
+        title: 'x',
+        startDate: '2026-10-25',
+        dueDate: '2026-10-20',
+      });
+      expect(invertedDates.body.details).toEqual([
+        { field: 'dueDate', messages: ['Due date cannot be earlier than start date.'] },
+      ]);
+      const invertedTimes = await api(jamie).post('/tasks', {
+        title: 'x',
+        startDate: '2026-10-23',
+        dueDate: '2026-10-23',
+        startTime: '14:00',
+        dueTime: '10:00',
+      });
+      expect(invertedTimes.body.details).toEqual([
+        { field: 'dueTime', messages: ['Due time cannot be earlier than start time.'] },
       ]);
       expect(
         (await api(jamie).post('/tasks', { title: 'x', dueTime: '25:99', dueDate: '2026-10-23' }))
@@ -201,12 +232,15 @@ describe('tasks API', () => {
         description: null,
       });
       expect(cleared.body).toMatchObject({
+        startDate: null,
+        startTime: null,
         dueDate: null,
         dueTime: null,
         category: null,
         description: null,
       }); // time goes with the date
       expect((await api(jamie).patch(`/tasks/${t.id}`, { dueTime: '10:00' })).status).toBe(400); // no date → can't set a time
+      expect((await api(jamie).patch(`/tasks/${t.id}`, { startTime: '10:00' })).status).toBe(400); // no start date → can't set a time
       expect((await api(jamie).patch(`/tasks/${t.id}`, {})).status).toBe(200); // empty patch is a no-op
     });
 
@@ -658,6 +692,7 @@ describe('tasks API', () => {
         '/api/v1/tags',
       ]),
     );
+    expect(res.body.components.schemas.CreateTaskDto.properties).toHaveProperty('startDate');
     expect(res.body.components.schemas.CreateTaskDto.properties).toHaveProperty('dueDate');
   });
 });

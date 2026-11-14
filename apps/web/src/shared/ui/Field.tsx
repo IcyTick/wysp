@@ -19,7 +19,7 @@ interface FieldShellProps {
 }
 
 /** Label + control + helper/error text. Error is explicit text with an icon — never colour only. */
-function FieldShell({ label, required, helper, error, id, children }: FieldShellProps) {
+export function FieldShell({ label, required, helper, error, id, children }: FieldShellProps) {
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-meta text-ink-muted font-medium">
@@ -41,11 +41,14 @@ function FieldShell({ label, required, helper, error, id, children }: FieldShell
   );
 }
 
-const control =
+export const fieldControlClass =
   'w-full rounded-control border bg-field text-body text-ink placeholder:text-ink-subtle transition-colors outline-none ' +
   'focus:border-focus focus:ring-1 focus:ring-focus disabled:opacity-50';
-const state = (error?: string) =>
+export const fieldStateClass = (error?: string) =>
   error ? 'border-danger' : 'border-line hover:border-line-strong';
+
+const control = fieldControlClass;
+const state = fieldStateClass;
 
 interface BaseProps {
   label: string;

@@ -1,8 +1,10 @@
 import { useNavigate } from 'react-router';
 import type { Priority, TaskDto, TaskStatus } from '@wysp/shared';
 import { ApiError } from '@/shared/api/client';
+import { addDays, formatMedium, fromISO } from '@/shared/lib/dates';
 import { useToast } from '@/shared/ui';
 import { useDeleteTask, useSetDone, useUndeleteTask, useUpdateTask } from './queries';
+import { useOpenTask } from './useOpenTask';
 
 const reason = (e: unknown) => (e instanceof ApiError ? e.message : 'Please try again.');
 
@@ -13,6 +15,7 @@ const reason = (e: unknown) => (e instanceof ApiError ? e.message : 'Please try 
 export function useTaskActions() {
   const toast = useToast();
   const nav = useNavigate();
+  const { taskId: openTaskId, close: closeOpenTask } = useOpenTask();
   const setDone = useSetDone();
   const update = useUpdateTask();
   const remove = useDeleteTask();
@@ -56,6 +59,10 @@ export function useTaskActions() {
   const deleteTask = (task: Pick<TaskDto, 'id' | 'title'>, after?: () => void) =>
     remove.mutate(task.id, {
       onSuccess: () => {
+        const curParam = new URLSearchParams(window.location.search).get('task');
+        if (openTaskId === task.id || curParam === task.id) {
+          closeOpenTask();
+        }
         after?.();
         toast.show({
           title: 'Task deleted',
@@ -71,11 +78,51 @@ export function useTaskActions() {
 
   const edit = (task: Pick<TaskDto, 'id'>) => nav(`/tasks/${task.id}/edit`);
 
+  const rescheduleTask = (
+    task: Pick<TaskDto, 'id' | 'title' | 'startDate' | 'dueDate'>,
+    targetDate: string,
+  ) => {
+    let input: { startDate?: string | null; dueDate?: string | null } = {};
+    if (task.startDate && task.dueDate) {
+      const startMs = fromISO(task.startDate).getTime();
+      const dueMs = fromISO(task.dueDate).getTime();
+      const diffDays = Math.max(0, Math.round((dueMs - startMs) / 86400000));
+      const newDue = addDays(targetDate, diffDays);
+      input = { startDate: targetDate, dueDate: newDue };
+    } else if (task.startDate) {
+      input = { startDate: targetDate };
+    } else {
+      input = { dueDate: targetDate };
+    }
+    const prevStartDate = task.startDate;
+    const prevDueDate = task.dueDate;
+    update.mutate(
+      { id: task.id, input },
+      {
+        onSuccess: () =>
+          toast.show({
+            title: 'Task rescheduled',
+            description: `${task.title} moved to ${formatMedium(targetDate)}.`,
+            action: {
+              label: 'Undo',
+              onClick: () =>
+                update.mutate({
+                  id: task.id,
+                  input: { startDate: prevStartDate, dueDate: prevDueDate },
+                }),
+            },
+          }),
+        onError: fail('Couldn’t reschedule task'),
+      },
+    );
+  };
+
   return {
     toggleDone,
     setPriority,
     setStatus,
     deleteTask,
+    rescheduleTask,
     edit,
     busy: setDone.isPending || update.isPending || remove.isPending,
   };

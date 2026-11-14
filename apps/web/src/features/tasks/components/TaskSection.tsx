@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { cn } from '@/shared/lib/cn';
 import { Icon } from '@/shared/ui';
 
 /** "Overdue · 1", "Due today · 6": heading + count, collapsible. */
@@ -9,6 +10,11 @@ export function TaskSection({
   tone,
   collapsible = true,
   testId,
+  isDropTarget,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  className,
 }: {
   title: ReactNode;
   count?: number;
@@ -16,10 +22,27 @@ export function TaskSection({
   tone?: string;
   collapsible?: boolean;
   testId?: string;
+  isDropTarget?: boolean;
+  onDragOver?: (e: React.DragEvent) => void;
+  onDragLeave?: (e: React.DragEvent) => void;
+  onDrop?: (e: React.DragEvent) => void;
+  className?: string;
 }) {
   const [open, setOpen] = useState(true);
   return (
-    <section className="mt-8 first:mt-0" data-testid={testId}>
+    <section
+      className={cn(
+        'mt-8 rounded-2xl transition-all duration-200 first:mt-0',
+        isDropTarget &&
+          'bg-primary/10 ring-primary/60 border-primary/50 -mx-2 border-2 border-dashed p-3 ring-2',
+        className,
+      )}
+      data-testid={testId}
+      data-drop-zone={onDrop ? 'date-group' : undefined}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
       <h2 className="text-body mb-3 flex items-center gap-2 font-semibold">
         {collapsible ? (
           <button
@@ -34,8 +57,13 @@ export function TaskSection({
         ) : null}
         <span className={tone}>{title}</span>
         {count !== undefined ? <span className="text-ink-muted font-normal">{count}</span> : null}
+        {isDropTarget ? (
+          <span className="text-caption text-primary ml-auto animate-pulse font-medium">
+            Drop to move here
+          </span>
+        ) : null}
       </h2>
-      {open ? <ul className="m-0 flex list-none flex-col gap-2 p-0">{children}</ul> : null}
+      {open ? <ul className="m-0 flex list-none flex-col gap-2 p-0 px-1">{children}</ul> : null}
     </section>
   );
 }

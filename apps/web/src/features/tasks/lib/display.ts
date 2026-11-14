@@ -1,14 +1,19 @@
-import { PRIORITY_LABEL, TASK_STATUS_LABEL, type ProjectColor, type TaskDto } from '@wysp/shared';
+import { PRIORITY_LABEL, TASK_STATUS_LABEL, type Priority, type TaskDto } from '@wysp/shared';
 import { formatMedium, formatShort, relativeDay } from '@/shared/lib/dates';
+import { projectTone } from '../../projects/lib/colors';
 
-export { PRIORITY_LABEL, TASK_STATUS_LABEL };
+export { PRIORITY_LABEL, TASK_STATUS_LABEL, projectTone };
 
-/** Whole meta lines take the colour of their project (lavender/cyan/amber/mint), as in the designs. */
-export const projectTone: Record<ProjectColor, string> = {
-  LAVENDER: 'text-lavender',
-  CYAN: 'text-link',
-  AMBER: 'text-amber',
-  MINT: 'text-mint',
+export const PRIORITY_COLOR: Record<Priority, string> = {
+  HIGH: 'text-lavender',
+  MEDIUM: 'text-amber',
+  LOW: 'text-mint',
+};
+
+export const PRIORITY_BG: Record<Priority, string> = {
+  HIGH: 'bg-lavender',
+  MEDIUM: 'bg-amber',
+  LOW: 'bg-mint',
 };
 
 export const isDone = (t: Pick<TaskDto, 'status'>) => t.status === 'DONE';
@@ -21,6 +26,35 @@ export const subtaskProgress = (t: Pick<TaskDto, 'subtasks'>) => ({
 
 export const dueText = (t: Pick<TaskDto, 'dueDate' | 'dueTime'>): string | null =>
   t.dueDate ? [formatShort(t.dueDate), t.dueTime].filter(Boolean).join(' · ') : null;
+
+export function isTaskOnDate(t: Pick<TaskDto, 'startDate' | 'dueDate'>, iso: string): boolean {
+  if (t.startDate && t.dueDate) {
+    return t.startDate <= iso && iso <= t.dueDate;
+  }
+  if (t.startDate) return t.startDate === iso;
+  if (t.dueDate) return t.dueDate === iso;
+  return false;
+}
+
+export function taskDateText(
+  t: Pick<TaskDto, 'startDate' | 'startTime' | 'dueDate' | 'dueTime'>,
+): string | null {
+  if (t.startDate && t.dueDate) {
+    if (t.startDate === t.dueDate) {
+      const timeSpan =
+        t.startTime && t.dueTime ? `${t.startTime} – ${t.dueTime}` : (t.startTime ?? t.dueTime);
+      return [formatShort(t.startDate), timeSpan].filter(Boolean).join(' · ');
+    }
+    return `${formatShort(t.startDate)} – ${formatShort(t.dueDate)}`;
+  }
+  if (t.startDate) {
+    return [`Starts ${formatShort(t.startDate)}`, t.startTime].filter(Boolean).join(' · ');
+  }
+  if (t.dueDate) {
+    return [`Due ${formatShort(t.dueDate)}`, t.dueTime].filter(Boolean).join(' · ');
+  }
+  return null;
+}
 
 export type RowContext = 'today' | 'upcoming' | 'inbox' | 'group';
 
@@ -39,11 +73,13 @@ export function metaParts(t: TaskDto, ctx: RowContext, today: string): string[] 
     ];
   }
   if (ctx === 'group') {
-    const when = t.dueDate
-      ? [relativeDay(t.dueDate, today) ?? formatShort(t.dueDate), t.dueTime]
-          .filter(Boolean)
-          .join(', ')
-      : null;
+    const when =
+      taskDateText(t) ??
+      (t.dueDate
+        ? [relativeDay(t.dueDate, today) ?? formatShort(t.dueDate), t.dueTime]
+            .filter(Boolean)
+            .join(', ')
+        : null);
     return [
       t.assignee?.name ?? 'Unassigned',
       when,
@@ -54,8 +90,12 @@ export function metaParts(t: TaskDto, ctx: RowContext, today: string): string[] 
     ].filter(Boolean) as string[];
   }
   if (ctx === 'upcoming') {
+    const range =
+      t.startDate && t.dueDate && t.startDate !== t.dueDate
+        ? `${formatShort(t.startDate)} – ${formatShort(t.dueDate)}`
+        : null;
     return [
-      t.dueTime,
+      range ?? t.dueTime ?? t.startTime,
       project,
       tags,
       TASK_STATUS_LABEL[t.status],
@@ -74,9 +114,19 @@ export function metaParts(t: TaskDto, ctx: RowContext, today: string): string[] 
     return [`Due ${formatMedium(t.dueDate!)}`, t.dueTime, project, tags].filter(
       Boolean,
     ) as string[];
+
+  const dateDisplay =
+    t.startDate && t.dueDate && t.startDate !== t.dueDate
+      ? `${formatShort(t.startDate)} – ${formatShort(t.dueDate)}`
+      : t.dueDate
+        ? formatShort(t.dueDate)
+        : t.startDate
+          ? `Starts ${formatShort(t.startDate)}`
+          : null;
+
   return [
-    t.dueDate ? formatShort(t.dueDate) : null,
-    t.dueTime,
+    dateDisplay,
+    t.dueTime ?? t.startTime,
     project,
     tags,
     total ? `${done}/${total} subtasks` : null,

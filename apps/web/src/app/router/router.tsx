@@ -1,17 +1,25 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
-import { PagePlaceholder } from '@/layouts';
 import { AppShellLayout } from '@/layouts/AppShellLayout';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { RedirectIfAuthed, RequireAuth } from '@/features/auth/components/RequireAuth';
+import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage';
+import { ForgotPasswordSentPage } from '@/features/auth/pages/ForgotPasswordSentPage';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { SignUpPage } from '@/features/auth/pages/SignUpPage';
+import { CompletedPage } from '@/features/completed/pages/CompletedPage';
 import { AcceptInvitationPage } from '@/features/groups/pages/AcceptInvitationPage';
 import { CreateGroupPage } from '@/features/groups/pages/CreateGroupPage';
 import { GroupsPage } from '@/features/groups/pages/GroupsPage';
 import { InviteMembersPage } from '@/features/groups/pages/InviteMembersPage';
+import { MorePage } from '@/features/more/pages/MorePage';
+import { WelcomePage } from '@/features/onboarding/pages/WelcomePage';
 import { ProjectDetailPage } from '@/features/projects/pages/ProjectDetailPage';
 import { AddProjectPage, EditProjectPage } from '@/features/projects/pages/ProjectFormPages';
 import { ProjectsPage } from '@/features/projects/pages/ProjectsPage';
+import { SearchPage } from '@/features/search/pages/SearchPage';
+import { EditProfilePage } from '@/features/settings/pages/EditProfilePage';
+import { NotificationsPage } from '@/features/settings/pages/NotificationsPage';
+import { SettingsPage } from '@/features/settings/pages/SettingsPage';
 import { InboxPage } from '@/features/tasks/pages/InboxPage';
 import { AddTaskPage, EditTaskPage } from '@/features/tasks/pages/TaskFormPages';
 import { TodayPage } from '@/features/tasks/pages/TodayPage';
@@ -19,22 +27,12 @@ import { UpcomingPage } from '@/features/tasks/pages/UpcomingPage';
 import type { RouteHandle } from './handle';
 import { paths } from './paths';
 
-const page = (title: string, screen: string, subtitle?: string) => (
-  <PagePlaceholder title={title} screen={screen} subtitle={subtitle} />
-);
-const authPage = (title: string, screen: string) => (
-  <div className="w-full max-w-sm text-center">
-    <h1 className="text-display text-ink font-medium">{title}</h1>
-    <p className="text-body text-ink-muted mt-3">Placeholder · {screen}</p>
-  </div>
-);
 const h = (
   title: string,
   nav?: string,
   extra: Partial<RouteHandle> = {},
 ): { handle: RouteHandle } => ({ handle: { title, nav, ...extra } });
 
-/** Built: Inbox, Today, Upcoming, Add/Edit task, Projects (4 pages), Groups (4 pages). Others are placeholders. */
 const workspaceRoutes: RouteObject[] = [
   { path: paths.root, element: <Navigate to={paths.today} replace /> },
   { path: paths.inbox, element: <InboxPage />, ...h('Inbox', 'inbox') },
@@ -73,33 +71,25 @@ const workspaceRoutes: RouteObject[] = [
   { path: paths.invitation(), element: <AcceptInvitationPage />, ...h('Invitation', 'groups') },
   {
     path: paths.completed,
-    element: page(
-      'Completed',
-      'completed.png',
-      'Review completed tasks, or restore them to their project.',
-    ),
+    element: <CompletedPage />,
     ...h('Completed', 'completed'),
   },
-  { path: paths.search, element: page('Search', 'search.png'), ...h('Search', 'search') },
-  { path: paths.more, element: page('More', 'today.png · mobile More hub'), ...h('More', 'more') },
+  { path: paths.search, element: <SearchPage />, ...h('Search', 'search') },
+  { path: paths.more, element: <MorePage />, ...h('More', 'more') },
   {
     path: paths.settings,
-    element: page(
-      'Settings',
-      'settings.png',
-      'Edit your profile, choose your theme, and manage notifications.',
-    ),
+    element: <SettingsPage />,
     ...h('Settings', 'settings'),
   },
   {
     path: paths.settingsProfile,
-    element: page('Edit profile', 'settings.png · mobile'),
-    ...h('Edit profile', 'settings'),
+    element: <EditProfilePage />,
+    ...h('Edit profile', 'settings', { immersive: true }),
   },
   {
     path: paths.settingsNotifications,
-    element: page('Notifications', 'settings.png · mobile'),
-    ...h('Notifications', 'settings'),
+    element: <NotificationsPage />,
+    ...h('Notifications', 'settings', { immersive: true }),
   },
   { path: '*', element: <Navigate to={paths.today} replace /> },
 ];
@@ -117,17 +107,17 @@ export const router = createBrowserRouter([
       },
       {
         path: paths.welcome,
-        element: authPage('How would you like to start?', 'sign_in.png'),
+        element: <WelcomePage />,
         ...h('Welcome'),
       },
       {
         path: paths.forgotPassword,
-        element: authPage('Reset your password.', 'sign_in.png'),
+        element: <ForgotPasswordPage />,
         ...h('Reset password'),
       },
       {
         path: paths.forgotPasswordSent,
-        element: authPage('Check your inbox.', 'sign_in.png'),
+        element: <ForgotPasswordSentPage />,
         ...h('Check your inbox'),
       },
     ],

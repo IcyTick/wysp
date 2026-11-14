@@ -59,6 +59,14 @@ enum ProjectColor {
   CYAN
   AMBER
   MINT
+  ROSE
+  INDIGO
+  EMERALD
+  CORAL
+  SKY
+  VIOLET
+  SLATE
+  GOLD
 }
 
 enum ProjectStatus {
@@ -232,6 +240,9 @@ model Task {
   description String?    @db.Text
   status      TaskStatus @default(TODO)
   priority    Priority   @default(MEDIUM)
+  /// Calendar date `YYYY-MM-DD` + optional wall-clock time (no time zone)
+  startDate   DateTime?  @db.Date
+  startTime   DateTime?  @db.Time(0)
   /// Floating calendar date + optional wall-clock time (no time zone): "due 10:00" means 10:00 for
   /// whoever looks. Overdue/today are computed in the viewer's time zone (UserSettings.timeZone).
   dueDate     DateTime?  @db.Date
@@ -254,6 +265,7 @@ model Task {
 
   @@unique([id, groupId])
   @@index([groupId, status, dueDate])
+  @@index([groupId, status, startDate])
   @@index([groupId, projectId])
   @@index([assigneeId, status])
   @@index([creatorId])

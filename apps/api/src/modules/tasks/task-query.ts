@@ -33,11 +33,62 @@ export function buildTaskWhere(
     });
 
   if (q.due === 'overdue') and.push({ dueDate: { lt: todayDate }, status: { not: 'DONE' } });
-  if (q.due === 'today') and.push({ dueDate: todayDate });
-  if (q.due === 'upcoming') and.push({ dueDate: { gt: todayDate } });
-  if (q.due === 'none') and.push({ dueDate: null });
-  if (q.dueFrom) and.push({ dueDate: { gte: parseDate(q.dueFrom) } });
-  if (q.dueTo) and.push({ dueDate: { lte: parseDate(q.dueTo) } });
+  if (q.due === 'today') {
+    and.push({
+      OR: [
+        { dueDate: todayDate },
+        { startDate: todayDate },
+        {
+          AND: [
+            { startDate: { lt: todayDate } },
+            { OR: [{ dueDate: { gte: todayDate } }, { dueDate: null }] },
+            { status: { not: 'DONE' } },
+          ],
+        },
+      ],
+    });
+  }
+  if (q.due === 'upcoming') {
+    and.push({
+      OR: [
+        { startDate: { gt: todayDate } },
+        { AND: [{ startDate: null }, { dueDate: { gt: todayDate } }] },
+      ],
+    });
+  }
+  if (q.due === 'none') and.push({ startDate: null, dueDate: null });
+
+  if (q.startFrom) and.push({ startDate: { gte: parseDate(q.startFrom) } });
+  if (q.startTo) and.push({ startDate: { lte: parseDate(q.startTo) } });
+
+  const fromVal = q.from ?? q.dueFrom;
+  const toVal = q.to ?? q.dueTo;
+  if (fromVal && toVal) {
+    const fromDate = parseDate(fromVal);
+    const toDate = parseDate(toVal);
+    and.push({
+      OR: [
+        {
+          AND: [
+            { startDate: { not: null, lte: toDate } },
+            { dueDate: { not: null, gte: fromDate } },
+          ],
+        },
+        {
+          AND: [{ startDate: { gte: fromDate, lte: toDate } }, { dueDate: null }],
+        },
+        {
+          AND: [{ dueDate: { gte: fromDate, lte: toDate } }, { startDate: null }],
+        },
+      ],
+    });
+  } else if (fromVal) {
+    const fromDate = parseDate(fromVal);
+    and.push({ OR: [{ dueDate: { gte: fromDate } }, { startDate: { gte: fromDate } }] });
+  } else if (toVal) {
+    const toDate = parseDate(toVal);
+    and.push({ OR: [{ startDate: { lte: toDate } }, { dueDate: { lte: toDate } }] });
+  }
 
   if (q.assigneeId === 'me') and.push({ assigneeId: userId });
   else if (q.assigneeId === 'none') and.push({ assigneeId: null });
@@ -78,8 +129,24 @@ export function buildTaskOrderBy(
       return [{ title: order }, ...tail];
     case 'completed':
       return [{ completedAt: nullsLast }, ...tail];
+    case 'start':
+      return [
+        { startDate: nullsLast },
+        { startTime: nullsLast },
+        { dueDate: nullsLast },
+        { dueTime: nullsLast },
+        { priority: 'asc' },
+        ...tail,
+      ];
     case 'due':
     default:
-      return [{ dueDate: nullsLast }, { dueTime: nullsLast }, { priority: 'asc' }, ...tail];
+      return [
+        { dueDate: nullsLast },
+        { dueTime: nullsLast },
+        { startDate: nullsLast },
+        { startTime: nullsLast },
+        { priority: 'asc' },
+        ...tail,
+      ];
   }
 }

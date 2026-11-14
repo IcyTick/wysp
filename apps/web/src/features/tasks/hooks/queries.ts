@@ -101,8 +101,15 @@ export function useSetDone() {
   });
 }
 export function useDeleteTask() {
+  const qc = useQueryClient();
   const after = useAfterWrite();
-  return useMutation({ mutationFn: (id: string) => tasksApi.remove(id), onSuccess: () => after() });
+  return useMutation({
+    mutationFn: (id: string) => tasksApi.remove(id),
+    onSuccess: (_data, id) => {
+      qc.removeQueries({ queryKey: taskKeys.detail(id) });
+      after();
+    },
+  });
 }
 export function useUndeleteTask() {
   const after = useAfterWrite();

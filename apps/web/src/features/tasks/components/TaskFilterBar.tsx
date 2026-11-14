@@ -7,10 +7,19 @@ import {
   type TaskSort,
 } from '@wysp/shared';
 import { cn } from '@/shared/lib/cn';
-import { Badge, Button, Checkbox, Dialog, DropdownMenu, Icon, Select } from '@/shared/ui';
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Dialog,
+  DropdownMenu,
+  Icon,
+  type IconName,
+  Select,
+} from '@/shared/ui';
 import { useProjects, useTags } from '../hooks/queries';
 import type { FilterState } from '../lib/filters';
-import { PRIORITY_LABEL, TASK_STATUS_LABEL } from '../lib/display';
+import { PRIORITY_COLOR, PRIORITY_LABEL, TASK_STATUS_LABEL } from '../lib/display';
 
 interface Props {
   filters: FilterState;
@@ -25,10 +34,18 @@ interface Props {
   sortKeys?: TaskSort[];
   /** compact: Search · Filter · Sort (Today, Inbox). Default: a chip per filter (Upcoming). */
   compact?: boolean;
+  selectionProps?: {
+    selectionMode: boolean;
+    onToggleSelectionMode: () => void;
+    isAllSelected?: boolean;
+    onToggleSelectAll?: () => void;
+    selectedCount?: number;
+  };
 }
 
 const SORT_LABEL: Record<TaskSort, string> = {
   due: 'Due date',
+  start: 'Start date',
   priority: 'Priority',
   title: 'Title',
   created: 'Newest',
@@ -54,6 +71,7 @@ export function TaskFilterBar({
   show = {},
   sortKeys = ['due', 'priority', 'title', 'created'],
   compact = false,
+  selectionProps,
 }: Props) {
   const {
     status: showStatus = false,
@@ -123,13 +141,15 @@ export function TaskFilterBar({
     </Button>
   );
   const items = <T extends string>(
-    opts: { value: T; label: string }[],
+    opts: { value: T; label: string; icon?: IconName; iconClassName?: string }[],
     current: T,
     onPick: (v: T) => void,
   ) =>
     opts.map((o) => ({
       key: o.value || 'all',
       label: o.label,
+      icon: o.icon,
+      iconClassName: o.iconClassName,
       selected: o.value === current,
       onSelect: () => onPick(o.value),
     }));
@@ -149,11 +169,44 @@ export function TaskFilterBar({
           Filters
           {activeCount ? <Badge variant="primary">{activeCount}</Badge> : null}
         </Button>
+        {selectionProps ? (
+          <Button
+            variant={selectionProps.selectionMode ? 'secondary' : 'ghost'}
+            className={cn(
+              'h-10 px-2.5',
+              selectionProps.selectionMode && 'bg-nav-active text-nav-active-fg border-transparent',
+            )}
+            leadingIcon="check"
+            onClick={selectionProps.onToggleSelectionMode}
+            title={selectionProps.selectionMode ? 'Cancel selection' : 'Select tasks'}
+          >
+            {selectionProps.selectedCount && selectionProps.selectedCount > 0
+              ? `${selectionProps.selectedCount}`
+              : 'Select'}
+          </Button>
+        ) : null}
       </div>
 
       {/* desktop */}
       <div className="hidden flex-wrap items-center gap-2 md:flex">
         {search}
+        {selectionProps ? (
+          <Button
+            variant={selectionProps.selectionMode ? 'secondary' : 'ghost'}
+            className={cn(
+              'h-9 px-3',
+              selectionProps.selectionMode && 'bg-nav-active text-nav-active-fg border-transparent',
+            )}
+            leadingIcon="check"
+            onClick={selectionProps.onToggleSelectionMode}
+          >
+            {selectionProps.selectedCount && selectionProps.selectedCount > 0
+              ? `${selectionProps.selectedCount} selected`
+              : selectionProps.selectionMode
+                ? 'Cancel select'
+                : 'Select'}
+          </Button>
+        ) : null}
         {compact ? (
           <>
             <Button
@@ -225,7 +278,12 @@ export function TaskFilterBar({
               items={items(
                 [
                   { value: '' as const, label: 'All priorities' },
-                  ...PRIORITY.map((p) => ({ value: p, label: PRIORITY_LABEL[p] })),
+                  ...PRIORITY.map((p) => ({
+                    value: p,
+                    label: PRIORITY_LABEL[p],
+                    icon: 'flag' as const,
+                    iconClassName: PRIORITY_COLOR[p],
+                  })),
                 ],
                 filters.priority,
                 (v) => set({ priority: v }),

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PRIORITY, TASK_STATUS, type Priority, type TaskStatus } from '@wysp/shared';
 import { cn } from '@/shared/lib/cn';
 import { formatMedium } from '@/shared/lib/dates';
@@ -6,7 +6,6 @@ import {
   Badge,
   Button,
   Card,
-  Checkbox,
   ErrorState,
   IconButton,
   SegmentedControl,
@@ -16,7 +15,13 @@ import { ApiError } from '@/shared/api/client';
 import { useTaskAccess } from '@/features/groups/hooks/useWorkspaceRole';
 import { useTask } from '../hooks/queries';
 import { useTaskActions } from '../hooks/useTaskActions';
-import { PRIORITY_LABEL, TASK_STATUS_LABEL, isDone, projectTone } from '../lib/display';
+import {
+  PRIORITY_COLOR,
+  PRIORITY_LABEL,
+  TASK_STATUS_LABEL,
+  isDone,
+  projectTone,
+} from '../lib/display';
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
 import { SubtaskList } from './SubtaskList';
 
@@ -26,6 +31,15 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
   const actions = useTaskActions();
   const [confirm, setConfirm] = useState(false);
   const access = useTaskAccess({ groupId: task?.groupId, assigneeId: task?.assigneeId });
+
+  useEffect(() => {
+    if (isError) {
+      const gone = error instanceof ApiError && error.status === 404;
+      if (gone) {
+        onClose();
+      }
+    }
+  }, [isError, error, onClose]);
 
   if (isPending) {
     return (
@@ -65,23 +79,11 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
           onClick={onClose}
         />
       </div>
-      <div className="flex items-start gap-3">
-        <Checkbox
-          shape="circle"
-          className="mt-2"
-          checked={done}
-          onChange={() => actions.toggleDone(task)}
-          aria-label={done ? 'Mark as not done' : 'Mark as done'}
-        />
-        <h2
-          className={cn(
-            'text-title break-words font-normal',
-            done && 'text-ink-muted line-through',
-          )}
-        >
-          {task.title}
-        </h2>
-      </div>
+      <h2
+        className={cn('text-title break-words font-normal', done && 'text-ink-muted line-through')}
+      >
+        {task.title}
+      </h2>
       {task.description ? (
         <p className="text-body text-ink-muted whitespace-pre-wrap">{task.description}</p>
       ) : null}
@@ -93,6 +95,11 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
             {task.project?.status === 'ARCHIVED' ? ' (archived)' : ''}
           </span>
         </Row>
+        {task.startDate ? (
+          <Row label="Start">
+            {`${formatMedium(task.startDate)}${task.startTime ? ` · ${task.startTime}` : ''}`}
+          </Row>
+        ) : null}
         <Row label="Due">
           {task.dueDate ? (
             `${formatMedium(task.dueDate)}${task.dueTime ? ` · ${task.dueTime}` : ''}`
@@ -128,7 +135,7 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
               }))}
             />
           ) : (
-            <span>{PRIORITY_LABEL[task.priority]}</span>
+            <span className={PRIORITY_COLOR[task.priority]}>{PRIORITY_LABEL[task.priority]}</span>
           )}
         </Row>
         {task.category ? <Row label="Category">{task.category}</Row> : null}
@@ -166,7 +173,10 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
         task={task}
         open={confirm}
         onClose={() => setConfirm(false)}
-        onConfirm={() => actions.deleteTask(task, onClose)}
+        onConfirm={() => {
+          setConfirm(false);
+          actions.deleteTask(task, onClose);
+        }}
       />
     </Card>
   );

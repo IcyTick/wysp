@@ -1,10 +1,12 @@
-import { Outlet } from 'react-router';
+import { Outlet, useNavigate } from 'react-router';
 import { useEffect } from 'react';
+import { TaskDragTrashZone } from '@/features/tasks/components/TaskDragTrashZone';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { MobileHeader } from './MobileHeader';
 import { BottomNav } from './BottomNav';
 import { useRouteHandle } from '@/app/router/handle';
+import { paths } from '@/app/router/paths';
 
 /**
  * Workspace frame.
@@ -13,9 +15,22 @@ import { useRouteHandle } from '@/app/router/handle';
  */
 export function AppShellLayout() {
   const handle = useRouteHandle();
+  const nav = useNavigate();
+
   useEffect(() => {
     document.title = handle?.title ? `${handle.title} · WYSP` : 'WYSP';
   }, [handle?.title]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        nav(paths.search);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [nav]);
 
   return (
     <div className="bg-bg text-ink flex min-h-dvh">
@@ -37,6 +52,7 @@ export function AppShellLayout() {
         </main>
       </div>
       {!handle?.immersive && <BottomNav />}
+      <TaskDragTrashZone />
     </div>
   );
 }

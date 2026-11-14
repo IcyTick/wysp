@@ -150,6 +150,8 @@ async function main() {
   interface T {
     title: string;
     project?: string;
+    start?: number;
+    startAt?: string;
     due?: number;
     at?: string;
     status?: TaskStatus;
@@ -361,6 +363,8 @@ async function main() {
         description: t.description,
         status,
         priority: t.priority ?? 'MEDIUM',
+        startDate: t.start === undefined ? null : day(t.start),
+        startTime: t.startAt ? time(t.startAt) : null,
         dueDate: t.due === undefined ? null : day(t.due),
         dueTime: t.at ? time(t.at) : null,
         category: t.category,

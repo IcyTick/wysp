@@ -24,6 +24,8 @@ export function toTaskDto(t: TaskWithRelations): TaskDto {
     description: t.description,
     status: t.status,
     priority: t.priority,
+    startDate: t.startDate ? formatDate(t.startDate) : null,
+    startTime: t.startTime ? formatTime(t.startTime) : null,
     dueDate: t.dueDate ? formatDate(t.dueDate) : null,
     dueTime: t.dueTime ? formatTime(t.dueTime) : null,
     category: t.category,

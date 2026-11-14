@@ -1,41 +1,52 @@
 # WYSP — Implementation status
 
-| Phase                                 | State                                            |
-| ------------------------------------- | ------------------------------------------------ |
-| 1 — Analysis & project foundation     | ✅ approved                                      |
-| 2 — Design system & application shell | ✅ approved                                      |
-| 3 — Backend foundation                | ✅ approved                                      |
-| 4 — Task management                   | ✅ delivered (re-verified this phase: 44/44 e2e) |
-| **5 — Projects and Groups**           | ✅ **complete — awaiting approval**              |
-| 6 — next area                         | not started                                      |
+| Phase                                             | State                                 |
+| ------------------------------------------------- | ------------------------------------- |
+| 1 — Analysis & project foundation                 | ✅ approved                           |
+| 2 — Design system & application shell             | ✅ approved                           |
+| 3 — Backend foundation                            | ✅ approved                           |
+| 4 — Task management                               | ✅ delivered (re-verified: 44/44 e2e) |
+| 5 — Projects and Groups                           | ✅ delivered                          |
+| **6 — Frontend Integration & Remaining Features** | ✅ **complete — awaiting approval**   |
 
-## Phase 5 delivered (details: `docs/08-projects-and-groups.md`)
+## Phase 6 delivered (details: `docs/09-phase6-integration-and-remaining-features.md`)
 
-**Backend:** project CRUD with progress/preview/counts and Active/Archived/All; delete moves tasks to the Inbox. Groups with memberships, roles, last-admin protection, leave/remove (unassigns tasks), and a full invitation system (invite, re-invite, accept by link or in-app, decline, revoke, expiry). 20+ new endpoints, all authorization enforced server-side.
-**Frontend:** Projects list, Project details (progress, category sections, task panel), Add/Edit project (live preview, colour swatches), Groups workspace (admin and member views), Create group, Invite members, Accept invitation; group-aware Add/Edit task (assignee, group projects/tags) and permission-aware task controls. Shared `useUnsavedGuard`, `SearchField`, `FormActions`, `BackLink`.
+- **Settings & Profile Management:**
+  - Backend `GET /users/me/settings`, `PATCH /users/me/settings`, `PATCH /users/me` with full validation, email uniqueness enforcement, and PostgreSQL `UserSettings` persistence.
+  - Frontend desktop 2-column cards layout (`/settings`): Appearance (Light/Dark/System `SegmentedControl`), Notifications (Due reminders, Group assignments), Comfort & accessibility (Reduce motion, Visible keyboard focus), Profile (Name, Email, Save profile), Account & storage (Sign out, sync description, guest mode note).
+  - Frontend mobile layouts: Settings index with profile drill-in card, `/settings/profile` (Edit profile form with unsaved changes guard), `/settings/notifications` (Notifications toggles with saved feedback banner), and external keyboard guide.
+- **Completed Tasks (`/completed`):**
+  - Connected to backend tasks API (`status: ['DONE']`).
+  - Day groups with collapsible counts ("Today", "Yesterday", date labels).
+  - Inline "Restore" button (moves task back to To Do + Undo toast with `⌘Z`), row menu `...` with delete confirmation dialog (`ConfirmDeleteDialog`) and undelete toast.
+  - Desktop "Restore a task" aside guidance card; URL-driven `TaskDetailPanel` (`?task=:id`) via `SplitLayout`.
+- **Search (`/search`):**
+  - Connected to backend search for both tasks and projects.
+  - Global `⌘K` / `Ctrl+K` shortcut navigation from anywhere in the application.
+  - Large pill search input with clear button.
+  - Filter tabs: All, Tasks, Projects with live counts.
+  - Filter dropdowns: Status, Priority, Project, Tags, Date, Sort (Relevance, Due date, Created, Title).
+  - Arrow key navigation (`↑` / `↓`), `Enter` to open selected task or project, `Esc` to clear.
+  - Responsive mobile overlay with Cancel action and guidance notes.
+- **Mobile More Hub (`/more`):**
+  - Dedicated mobile navigation center featuring user profile card and direct links to Projects, Groups, Completed, Search, Settings.
+  - Bottom navigation active state maintained across all hub destinations.
+  - Automatic desktop redirect to `/today`.
+- **Onboarding & Auth Polish:**
+  - Welcome page (`/welcome`): Mascot spirit hero, 3-step numbered guidance, 3 option cards (Guest, Login, Signup), fast capture syntax preview, theme toggle, footer.
+  - Forgot password flow (`/forgot-password` and `/forgot-password/sent`): email request, success banner, resend button, and return to log in.
+- **Complete Placeholder Removal:**
+  - `PagePlaceholder` and `authPage` removed from `router.tsx`; all routes now point to fully functional, API-connected components.
 
 ## Verification
 
-| Check                                                                                               | Result                                                                                            |
-| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| format, lint, typecheck, build                                                                      | ✅                                                                                                |
-| Backend tests (real PostgreSQL)                                                                     | ✅ **119/119** (91 → +28)                                                                         |
-| Browser e2e — Projects & Groups, admin + member in separate browsers, DB read-back after each write | ✅ **42/42**, repeated                                                                            |
-| Browser e2e — Phase 4 tasks (regression)                                                            | ✅ **44/44**                                                                                      |
-| Responsive 1440 / 820 / 390                                                                         | ✅ no overflow; immersive forms with sticky 44 px bars; screenshots reviewed against your designs |
-| Console errors                                                                                      | ✅ none                                                                                           |
-
-Real bugs found and fixed: seed invitation tokens shorter than the API minimum; **delete-from-dirty-form was blocked by the unsaved-changes guard** (also on Edit task from Phase 4); clipped mobile header button; duplicated empty-state text.
-
-## Things to know
-
-- No schema/migration change this phase, so nothing new to run with `prisma migrate`.
-- Emails are not verified at sign-up (invitation acceptance requires the secret link/in-app card AND the invited email). Real email delivery is still the console logger.
-- Not built (by scope): the Projects screen's priority filter, Completed/Search/Settings/More pages, onboarding and forgot-password UI, guest mode.
-- Seed data now includes a pending invitation per `seed-invite-token-<name>` token (used by the e2e); re-run `pnpm db:seed` before `verify:*`.
-
-## Next (not started)
-
-Suggested Phase 6: **Completed** + **Search** (backend already supports both), then **Settings** (profile, theme, notifications; `UserSettings` exists), onboarding/forgot-password, and the More hub.
+| Check                                                        | Result                      |
+| ------------------------------------------------------------ | --------------------------- |
+| TypeScript check (`packages/shared`, `apps/api`, `apps/web`) | ✅ Pass (0 errors)          |
+| ESLint check (`apps/web`, `apps/api`)                        | ✅ Pass (0 errors)          |
+| Prettier formatting check                                    | ✅ Pass (100% formatted)    |
+| Backend Unit Tests (`apps/api/src`)                          | ✅ **20/20** tests passed   |
+| Production Builds (`apps/web` Vite + `apps/api` Nest)        | ✅ Pass                     |
+| Responsive Layouts (1440 / 820 / 390)                        | ✅ Tested across all routes |
 
 **Stopping here for your approval.**

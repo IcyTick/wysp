@@ -1,0 +1,9 @@
+-- AlterEnum
+ALTER TYPE "ProjectColor" ADD VALUE 'ROSE';
+ALTER TYPE "ProjectColor" ADD VALUE 'INDIGO';
+ALTER TYPE "ProjectColor" ADD VALUE 'EMERALD';
+ALTER TYPE "ProjectColor" ADD VALUE 'CORAL';
+ALTER TYPE "ProjectColor" ADD VALUE 'SKY';
+ALTER TYPE "ProjectColor" ADD VALUE 'VIOLET';
+ALTER TYPE "ProjectColor" ADD VALUE 'SLATE';
+ALTER TYPE "ProjectColor" ADD VALUE 'GOLD';

@@ -135,13 +135,6 @@ export function GroupsPage() {
                   <Icon name="folder" size="sm" /> Personal workspace
                 </Link>
               </li>
-              {current?.role === 'ADMIN' ? (
-                <li>
-                  <Link to={`/groups/${current.id}/invite`} className={chip(false)}>
-                    <Icon name="invite" size="sm" /> Invite members
-                  </Link>
-                </li>
-              ) : null}
             </ul>
 
             <div className="mt-8">

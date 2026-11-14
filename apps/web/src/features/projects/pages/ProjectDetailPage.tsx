@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import type { TaskDto } from '@wysp/shared';
 import { PageContainer, PageHeader, SplitLayout } from '@/layouts';
 import { ApiError } from '@/shared/api/client';
@@ -18,11 +18,13 @@ import {
   useToast,
 } from '@/shared/ui';
 import { useWorkspaceRole } from '@/features/groups/hooks/useWorkspaceRole';
+import { BatchActionBar } from '@/features/tasks/components/BatchActionBar';
 import { TaskDetailPanel } from '@/features/tasks/components/TaskDetailPanel';
 import { TaskFilterBar } from '@/features/tasks/components/TaskFilterBar';
 import { TaskRow } from '@/features/tasks/components/TaskRow';
 import { TaskSection } from '@/features/tasks/components/TaskSection';
 import { useTaskList } from '@/features/tasks/hooks/queries';
+import { useBatchSelection } from '@/features/tasks/hooks/useBatchSelection';
 import { useOpenTask, useToday } from '@/features/tasks/hooks/useOpenTask';
 import { useTaskActions } from '@/features/tasks/hooks/useTaskActions';
 import { useTaskFilters } from '@/features/tasks/lib/filters';
@@ -65,6 +67,12 @@ export function ProjectDetailPage() {
   );
   const [showDone, setShowDone] = useState(false);
 
+  const allVisibleTasks = useMemo(
+    () => (showDone ? [...openList.items, ...doneList.items] : openList.items),
+    [showDone, openList.items, doneList.items],
+  );
+  const batch = useBatchSelection(allVisibleTasks);
+
   const groups = useMemo(() => {
     const m = new Map<string, TaskDto[]>();
     for (const t of openList.items)
@@ -95,7 +103,8 @@ export function ProjectDetailPage() {
     );
   }
 
-  const from = encodeURIComponent(`/projects/${project.id}`);
+  const location = useLocation();
+  const from = encodeURIComponent(location.pathname + location.search);
   const addTask = () =>
     nav(
       `/tasks/new?project=${project.id}${!role.isPersonal ? `&groupId=${project.groupId}` : ''}&from=${from}`,
@@ -110,6 +119,10 @@ export function ProjectDetailPage() {
       selected={t.id === taskId}
       onOpen={open}
       actions={actions}
+      isBatchSelected={batch.selectedIds.has(t.id)}
+      onToggleBatchSelect={batch.toggleSelect}
+      onStartBatchSelect={batch.startSelectionWith}
+      selectionMode={batch.selectionMode}
     />
   );
   const toggleArchive = () =>
@@ -237,6 +250,13 @@ export function ProjectDetailPage() {
           compact
           show={{ project: false, hideCompleted: false }}
           sortKeys={['due', 'priority', 'title', 'created']}
+          selectionProps={{
+            selectionMode: batch.selectionMode,
+            onToggleSelectionMode: batch.toggleSelectionMode,
+            isAllSelected: batch.isAllSelected,
+            onToggleSelectAll: batch.toggleSelectAll,
+            selectedCount: batch.selectedCount,
+          }}
         />
       </div>
 
@@ -318,7 +338,7 @@ export function ProjectDetailPage() {
                     <span className="text-ink-muted font-normal">{doneList.total}</span>
                   </button>
                   {showDone ? (
-                    <ul className="m-0 mt-3 flex list-none flex-col p-0">
+                    <ul className="m-0 mt-3 flex list-none flex-col p-0 px-1">
                       {doneList.items.map(row)}
                     </ul>
                   ) : null}
@@ -359,6 +379,7 @@ export function ProjectDetailPage() {
           })
         }
       />
+      <BatchActionBar selectedTasks={batch.selectedItems} onClearSelection={batch.clearSelection} />
     </PageContainer>
   );
 }

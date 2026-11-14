@@ -106,13 +106,57 @@ function Popover({
   className?: string;
   children: ReactNode;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [placeTop, setPlaceTop] = useState(false);
+
+  useEffect(() => {
+    const updatePosition = () => {
+      if (!ref.current) return;
+      const popoverEl = ref.current;
+      const parent = popoverEl.parentElement;
+      const trigger =
+        parent?.querySelector<HTMLElement>('button[aria-haspopup="dialog"]') ??
+        parent?.querySelector<HTMLElement>('button') ??
+        parent;
+      const triggerRect = trigger?.getBoundingClientRect();
+      const popoverRect = popoverEl.getBoundingClientRect();
+      const popoverHeight = popoverRect.height || popoverEl.offsetHeight || 330;
+
+      if (!triggerRect) return;
+
+      // Available space strictly below and above the selector trigger:
+      const spaceBelow = window.innerHeight - triggerRect.bottom;
+      const spaceAbove = triggerRect.top;
+      const margin = 12;
+
+      // Display at bottom of selector if there is space available for it and it fits
+      if (spaceBelow >= popoverHeight + margin) {
+        setPlaceTop(false);
+      } else if (spaceAbove >= popoverHeight + margin) {
+        setPlaceTop(true);
+      } else {
+        setPlaceTop(spaceAbove > spaceBelow);
+      }
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, []);
+
   return (
     <div
+      ref={ref}
       id={id}
       role="dialog"
       aria-labelledby={labelledBy}
       className={cn(
-        'bg-surface shadow-popover rounded-card border-line absolute bottom-full z-40 mb-2 w-full min-w-72 border p-3',
+        'bg-surface shadow-popover rounded-card border-line absolute z-50 w-full min-w-72 border p-3',
+        placeTop ? 'bottom-full mb-2' : 'top-full mt-2',
         className,
       )}
     >
@@ -129,6 +173,7 @@ export function DateField({
   helper,
   required,
   id,
+  name,
 }: {
   label: string;
   value: string;
@@ -137,6 +182,7 @@ export function DateField({
   helper?: ReactNode;
   required?: boolean;
   id?: string;
+  name?: string;
 }) {
   const auto = useId();
   const fid = id ?? auto;
@@ -194,6 +240,7 @@ export function DateField({
         </PickerTrigger>
         <input
           type="date"
+          name={name}
           tabIndex={-1}
           aria-hidden="true"
           value={value}
@@ -305,6 +352,7 @@ export function TimeField({
   required,
   disabled,
   id,
+  name,
 }: {
   label: string;
   value: string;
@@ -314,6 +362,7 @@ export function TimeField({
   required?: boolean;
   disabled?: boolean;
   id?: string;
+  name?: string;
 }) {
   const auto = useId();
   const fid = id ?? auto;
@@ -360,6 +409,7 @@ export function TimeField({
         </PickerTrigger>
         <input
           type="time"
+          name={name}
           tabIndex={-1}
           aria-hidden="true"
           disabled={disabled}

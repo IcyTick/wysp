@@ -14,6 +14,7 @@ export interface MenuItem {
   key: string;
   label: string;
   icon?: IconName;
+  iconClassName?: string;
   destructive?: boolean;
   selected?: boolean;
   disabled?: boolean;
@@ -113,7 +114,7 @@ export function DropdownMenu({
           role="menu"
           onKeyDown={onMenuKey}
           className={cn(
-            'bg-surface shadow-popover rounded-card absolute top-full z-40 mt-2 min-w-52 p-1.5',
+            'bg-surface shadow-popover rounded-card absolute top-full z-40 mt-2 flex w-max min-w-56 max-w-xs flex-col gap-1.5 p-2',
             align === 'end' ? 'right-0' : 'left-0',
           )}
         >
@@ -128,15 +129,15 @@ export function DropdownMenu({
                 close();
               }}
               className={cn(
-                'text-body h-(--w-control-h) flex w-full items-center gap-3 rounded-[8px] px-3 text-left transition-colors focus-visible:outline-offset-0 disabled:opacity-50',
+                'text-body h-(--w-control-h) flex w-full items-center gap-3 whitespace-nowrap rounded-[8px] px-3 text-left transition-colors focus-visible:outline-offset-0 disabled:opacity-50',
                 it.destructive
                   ? 'text-danger hover:bg-danger-bg'
                   : 'text-ink hover:bg-surface-raised',
                 it.selected && 'bg-nav-active text-nav-active-fg',
               )}
             >
-              {it.icon ? <Icon name={it.icon} /> : null}
-              <span className="flex-1">{it.label}</span>
+              {it.icon ? <Icon name={it.icon} className={it.iconClassName} /> : null}
+              <span className="flex-1 whitespace-nowrap">{it.label}</span>
               {it.selected ? <Icon name="check" /> : null}
             </button>
           ))}

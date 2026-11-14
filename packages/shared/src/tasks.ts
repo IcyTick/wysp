@@ -14,7 +14,7 @@ export const TASK_LIMITS = {
   pageSizeMax: 200,
 } as const;
 
-export const TASK_SORT = ['due', 'priority', 'created', 'title', 'completed'] as const;
+export const TASK_SORT = ['due', 'start', 'priority', 'created', 'title', 'completed'] as const;
 export type TaskSort = (typeof TASK_SORT)[number];
 export const SORT_ORDER = ['asc', 'desc'] as const;
 export type SortOrder = (typeof SORT_ORDER)[number];
@@ -59,6 +59,10 @@ export interface TaskDto {
   description: string | null;
   status: TaskStatus;
   priority: Priority;
+  /** Calendar date `YYYY-MM-DD` (no time zone). */
+  startDate: string | null;
+  /** Wall-clock time `HH:mm` (no time zone); only with a startDate. */
+  startTime: string | null;
   /** Calendar date `YYYY-MM-DD` (no time zone). */
   dueDate: string | null;
   /** Wall-clock time `HH:mm` (no time zone); only with a dueDate. */
@@ -140,8 +144,12 @@ export interface TaskListQuery {
   due?: DueFilter;
   /** viewer's local date `YYYY-MM-DD`; needed for `due` */
   today?: string;
+  startFrom?: string;
+  startTo?: string;
   dueFrom?: string;
   dueTo?: string;
+  from?: string;
+  to?: string;
   hideCompleted?: boolean;
   /** `me` | user id | `none` */
   assigneeId?: string;
@@ -158,6 +166,8 @@ export interface CreateTaskInput {
   description?: string | null;
   status?: TaskStatus;
   priority?: Priority;
+  startDate?: string | null;
+  startTime?: string | null;
   dueDate?: string | null;
   dueTime?: string | null;
   category?: string | null;
