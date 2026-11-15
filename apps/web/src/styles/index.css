@@ -1,5 +1,12 @@
 @import 'tailwindcss';
-@import './iransans.css';
+
+@font-face {
+  font-family: 'Estedad';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/Estedad-v8.5/Estedad[wght].woff2') format('woff2');
+}
 
 /* Theme switching: <html data-theme="light|dark">, set by ThemeProvider (stores/ui.store.ts). */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
@@ -188,7 +195,7 @@
   [dir='rtl'] select,
   [dir='rtl'] textarea {
     font-family:
-      'iransans-web', 'IRANSansWeb', 'IRANSans', system-ui, -apple-system, BlinkMacSystemFont,
+      'Estedad', system-ui, -apple-system, BlinkMacSystemFont,
       'Segoe UI', Tahoma, sans-serif !important;
   }
   [dir='rtl'] {
