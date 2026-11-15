@@ -4,6 +4,7 @@ import { BackLink, PageContainer, PageHeader } from '@/layouts';
 import { ApiError } from '@/shared/api/client';
 import { Button, ErrorState, Skeleton, useToast } from '@/shared/ui';
 import { useGroups } from '@/features/groups/hooks/queries';
+import { useT } from '@/shared/lib/i18n';
 import { ProjectDeleteDialog } from '../components/ProjectDeleteDialog';
 import { ProjectForm } from '../components/ProjectForm';
 import { emptyProject, projectToValues } from '../lib/form';
@@ -12,10 +13,21 @@ import { useCreateProject, useDeleteProject, useProject, useUpdateProject } from
 /** Only same-app paths are honoured for ?from= (no open redirects). */
 const safeFrom = (f: string | null, fallback: string) =>
   f && f.startsWith('/') && !f.startsWith('//') ? f : fallback;
-const backLabel = (to: string) =>
-  to.startsWith('/groups') ? 'Groups' : to.match(/^\/projects\/[^/]+/) ? 'Project' : 'Projects';
+const getBackLabel = (to: string, lang: string) =>
+  to.startsWith('/groups')
+    ? lang === 'fa'
+      ? 'گروه‌ها'
+      : 'Groups'
+    : to.match(/^\/projects\/[^/]+/)
+      ? lang === 'fa'
+        ? 'پروژه'
+        : 'Project'
+      : lang === 'fa'
+        ? 'پروژه‌ها'
+        : 'Projects';
 
 export function AddProjectPage() {
+  const { lang } = useT();
   const [sp] = useSearchParams();
   const nav = useNavigate();
   const toast = useToast();
@@ -24,7 +36,7 @@ export function AddProjectPage() {
   const from = safeFrom(sp.get('from'), '/projects');
   const adminGroups = (groups.data ?? []).filter((g) => !g.isPersonal && g.role === 'ADMIN');
   const workspaces = [
-    { id: '', name: 'Personal workspace' },
+    { id: '', name: lang === 'fa' ? 'فضای کاری شخصی' : 'Personal workspace' },
     ...adminGroups.map((g) => ({ id: g.id, name: g.name })),
   ];
   const wanted = sp.get('groupId') ?? '';
@@ -32,11 +44,15 @@ export function AddProjectPage() {
 
   return (
     <PageContainer className="md:max-w-4xl lg:max-w-5xl">
-      <BackLink to={from} label={backLabel(from)} />
+      <BackLink to={from} label={getBackLabel(from, lang)} />
       <PageHeader
-        eyebrow="Projects · Personal workspace"
-        title="Add project"
-        subtitle="A home for the tasks that belong together."
+        eyebrow={lang === 'fa' ? 'پروژه‌ها · فضای کاری شخصی' : 'Projects · Personal workspace'}
+        title={lang === 'fa' ? 'افزودن پروژه' : 'Add project'}
+        subtitle={
+          lang === 'fa'
+            ? 'مکانی برای وظایفی که به هم تعلق دارند.'
+            : 'A home for the tasks that belong together.'
+        }
       />
       <div className="mt-8">
         <ProjectForm
@@ -56,14 +72,20 @@ export function AddProjectPage() {
             });
             return () => {
               toast.show({
-                title: 'Project added',
-                description: `${p.name} is ready for its first task.`,
+                title: lang === 'fa' ? 'پروژه افزوده شد' : 'Project added',
+                description:
+                  lang === 'fa'
+                    ? `پروژه «${p.name}» آماده اولین وظیفه خود است.`
+                    : `${p.name} is ready for its first task.`,
               });
               nav(from, {
                 state: {
                   notice: {
-                    title: 'Project added',
-                    body: `${p.name} is ready for its first task.`,
+                    title: lang === 'fa' ? 'پروژه افزوده شد' : 'Project added',
+                    body:
+                      lang === 'fa'
+                        ? `پروژه «${p.name}» آماده اولین وظیفه خود است.`
+                        : `${p.name} is ready for its first task.`,
                   },
                 },
               });
@@ -76,6 +98,7 @@ export function AddProjectPage() {
 }
 
 export function EditProjectPage() {
+  const { lang } = useT();
   const { projectId = '' } = useParams();
   const [sp] = useSearchParams();
   const nav = useNavigate();
@@ -102,13 +125,27 @@ export function EditProjectPage() {
     return (
       <PageContainer>
         <ErrorState
-          title={gone ? 'We couldn’t find that project.' : 'Couldn’t load this project.'}
-          message={gone ? 'It may have been deleted.' : undefined}
+          title={
+            gone
+              ? lang === 'fa'
+                ? 'پروژه مورد نظر پیدا نشد.'
+                : 'We couldn’t find that project.'
+              : lang === 'fa'
+                ? 'بارگیری این پروژه امکان‌پذیر نبود.'
+                : 'Couldn’t load this project.'
+          }
+          message={
+            gone
+              ? lang === 'fa'
+                ? 'ممکن است حذف شده باشد.'
+                : 'It may have been deleted.'
+              : undefined
+          }
           onRetry={gone ? () => nav('/projects') : () => void refetch()}
         />
         {gone ? (
           <Button className="mt-4" onClick={() => nav('/projects')}>
-            Back to Projects
+            {lang === 'fa' ? 'بازگشت به پروژه‌ها' : 'Back to Projects'}
           </Button>
         ) : null}
       </PageContainer>
@@ -117,11 +154,15 @@ export function EditProjectPage() {
 
   return (
     <PageContainer className="md:max-w-4xl lg:max-w-5xl">
-      <BackLink to={from} label={backLabel(from)} />
+      <BackLink to={from} label={getBackLabel(from, lang)} />
       <PageHeader
-        eyebrow="Projects · Edit"
-        title="Edit project"
-        subtitle="Update the details, or archive it when the work is done."
+        eyebrow={lang === 'fa' ? 'پروژه‌ها · ویرایش' : 'Projects · Edit'}
+        title={lang === 'fa' ? 'ویرایش پروژه' : 'Edit project'}
+        subtitle={
+          lang === 'fa'
+            ? 'جزئیات را به‌روز کنید یا پس از اتمام کار، پروژه را آرشیو کنید.'
+            : 'Update the details, or archive it when the work is done.'
+        }
       />
       <div className="mt-8">
         <ProjectForm
@@ -129,7 +170,7 @@ export function EditProjectPage() {
           mode="edit"
           initial={projectToValues(project)}
           project={project}
-          workspaces={[{ id: project.groupId, name: 'This workspace' }]}
+          workspaces={[{ id: project.groupId, name: lang === 'fa' ? 'این فضای کاری' : 'This workspace' }]}
           submitting={update.isPending}
           serverError={update.error}
           onCancel={() => nav(from)}
@@ -146,10 +187,22 @@ export function EditProjectPage() {
               },
             });
             return () => {
-              toast.show({ title: 'Changes saved', description: `${v.name.trim()} was updated.` });
+              toast.show({
+                title: lang === 'fa' ? 'تغییرات ذخیره شد' : 'Changes saved',
+                description:
+                  lang === 'fa'
+                    ? `پروژه «${v.name.trim()}» به‌روزرسانی شد.`
+                    : `${v.name.trim()} was updated.`,
+              });
               nav(from, {
                 state: {
-                  notice: { title: 'Changes saved', body: `${v.name.trim()} was updated.` },
+                  notice: {
+                    title: lang === 'fa' ? 'تغییرات ذخیره شد' : 'Changes saved',
+                    body:
+                      lang === 'fa'
+                        ? `پروژه «${v.name.trim()}» به‌روزرسانی شد.`
+                        : `${v.name.trim()} was updated.`,
+                  },
                 },
               });
             };
@@ -170,8 +223,11 @@ export function EditProjectPage() {
                 replace: true,
                 state: {
                   notice: {
-                    title: 'Project deleted',
-                    body: `${project.name} was deleted. ${r.movedToInbox} task${r.movedToInbox === 1 ? '' : 's'} moved to your Inbox.`,
+                    title: lang === 'fa' ? 'پروژه حذف شد' : 'Project deleted',
+                    body:
+                      lang === 'fa'
+                        ? `پروژه «${project.name}» حذف شد. ${r.movedToInbox} وظیفه به صندوق ورودی منتقل شد.`
+                        : `${project.name} was deleted. ${r.movedToInbox} task${r.movedToInbox === 1 ? '' : 's'} moved to your Inbox.`,
                   },
                 },
               });
@@ -180,7 +236,7 @@ export function EditProjectPage() {
               setConfirm(false);
               toast.show({
                 tone: 'error',
-                title: 'Couldn’t delete the project',
+                title: lang === 'fa' ? 'حذف پروژه ناموفق بود' : 'Couldn’t delete the project',
                 description: e instanceof ApiError ? e.message : undefined,
               });
             },

@@ -17,9 +17,14 @@ import {
   type IconName,
   Select,
 } from '@/shared/ui';
+import { useT } from '@/shared/lib/i18n';
 import { useProjects, useTags } from '../hooks/queries';
 import type { FilterState } from '../lib/filters';
-import { PRIORITY_COLOR, PRIORITY_LABEL, TASK_STATUS_LABEL } from '../lib/display';
+import {
+  PRIORITY_COLOR,
+  getPriorityLabel,
+  getStatusLabel,
+} from '../lib/display';
 
 interface Props {
   filters: FilterState;
@@ -43,19 +48,6 @@ interface Props {
   };
 }
 
-const SORT_LABEL: Record<TaskSort, string> = {
-  due: 'Due date',
-  start: 'Start date',
-  priority: 'Priority',
-  title: 'Title',
-  created: 'Newest',
-  completed: 'Completed',
-};
-const PSTATUS_LABEL: Record<ProjectStatusFilter, string> = {
-  ACTIVE: 'Active projects',
-  ARCHIVED: 'Archived projects',
-  ALL: 'All projects',
-};
 
 /**
  * Search + filters + sort. Desktop: a row of chips (each a menu). Mobile: search + one "Filters" button that
@@ -67,12 +59,14 @@ export function TaskFilterBar({
   reset,
   isActive,
   total,
-  searchLabel = 'Search tasks',
+  searchLabel,
   show = {},
   sortKeys = ['due', 'priority', 'title', 'created'],
   compact = false,
   selectionProps,
 }: Props) {
+  const { t, language } = useT();
+  const effectiveSearchLabel = searchLabel ?? t('searchTasks', 'Search tasks...');
   const {
     status: showStatus = false,
     sort: showSort = true,
@@ -89,22 +83,25 @@ export function TaskFilterBar({
   useEffect(() => setText(filters.q), [filters.q]);
   useEffect(() => {
     if (text === filters.q) return;
-    const t = setTimeout(() => set({ q: text.trim() }), 250);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => set({ q: text.trim() }), 250);
+    return () => clearTimeout(timer);
   }, [text, filters.q, set]);
 
+  const allProjectsLabel = language === 'fa' ? 'همه پروژه‌ها' : 'All projects';
+  const inboxLabel = t('inbox', 'Inbox');
+
   const projectLabel = useMemo(() => {
-    if (!filters.project) return 'All projects';
-    if (filters.project === 'inbox') return 'Inbox';
-    return projects.find((p) => p.id === filters.project)?.name ?? 'Project';
-  }, [filters.project, projects]);
+    if (!filters.project) return allProjectsLabel;
+    if (filters.project === 'inbox') return inboxLabel;
+    return projects.find((p) => p.id === filters.project)?.name ?? (language === 'fa' ? 'پروژه' : 'Project');
+  }, [filters.project, projects, allProjectsLabel, inboxLabel, language]);
 
   const projectOptions = [
-    { value: '', label: 'All projects' },
-    { value: 'inbox', label: 'Inbox (no project)' },
+    { value: '', label: allProjectsLabel },
+    { value: 'inbox', label: language === 'fa' ? 'صندوق ورودی (بدون پروژه)' : 'Inbox (no project)' },
     ...projects.map((p) => ({
       value: p.id,
-      label: p.status === 'ARCHIVED' ? `${p.name} (archived)` : p.name,
+      label: p.status === 'ARCHIVED' ? `${p.name} (${language === 'fa' ? 'بایگانی‌شده' : 'archived'})` : p.name,
     })),
   ];
   const activeCount =
@@ -116,16 +113,16 @@ export function TaskFilterBar({
     <div className="relative min-w-0 flex-1 md:max-w-64 md:flex-none">
       <Icon
         name="search"
-        className="text-ink-muted pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
+        className="text-ink-muted pointer-events-none absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2"
       />
       <input
         type="search"
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder={searchLabel}
-        aria-label={searchLabel}
+        placeholder={effectiveSearchLabel}
+        aria-label={effectiveSearchLabel}
         data-testid="task-search"
-        className="border-line bg-field text-body text-ink placeholder:text-ink-subtle focus:border-focus focus:ring-focus rounded-control h-(--w-control-h) w-full border pl-10 pr-3 outline-none focus:ring-1"
+        className="border-line bg-field text-body text-ink placeholder:text-ink-subtle focus:border-focus focus:ring-focus rounded-control h-(--w-control-h) w-full border pl-10 pr-3 rtl:pl-3 rtl:pr-10 outline-none focus:ring-1"
       />
     </div>
   );
@@ -154,6 +151,34 @@ export function TaskFilterBar({
       onSelect: () => onPick(o.value),
     }));
 
+  const getSortLabel = (k: TaskSort) => {
+    switch (k) {
+      case 'due':
+        return t('sortDue', 'Due date');
+      case 'start':
+        return t('start', 'Start date');
+      case 'priority':
+        return t('sortPriority', 'Priority');
+      case 'title':
+        return t('sortTitle', 'Title');
+      case 'created':
+        return t('sortCreated', 'Newest');
+      case 'completed':
+        return t('statusDone', 'Completed');
+    }
+  };
+
+  const getPstatusLabel = (v: ProjectStatusFilter) => {
+    switch (v) {
+      case 'ACTIVE':
+        return t('activeProjects', 'Active projects');
+      case 'ARCHIVED':
+        return t('archivedProjects', 'Archived projects');
+      case 'ALL':
+        return language === 'fa' ? 'همه پروژه‌ها' : 'All projects';
+    }
+  };
+
   return (
     <div data-testid="filter-bar">
       {/* mobile */}
@@ -163,10 +188,10 @@ export function TaskFilterBar({
           variant="secondary"
           leadingIcon="filter"
           onClick={() => setSheet(true)}
-          aria-label={`Filters${activeCount ? `, ${activeCount} active` : ''}`}
+          aria-label={`${language === 'fa' ? 'فیلترها' : 'Filters'}${activeCount ? `, ${activeCount} active` : ''}`}
           data-testid="open-filters"
         >
-          Filters
+          {language === 'fa' ? 'فیلترها' : 'Filters'}
           {activeCount ? <Badge variant="primary">{activeCount}</Badge> : null}
         </Button>
         {selectionProps ? (
@@ -178,11 +203,11 @@ export function TaskFilterBar({
             )}
             leadingIcon="check"
             onClick={selectionProps.onToggleSelectionMode}
-            title={selectionProps.selectionMode ? 'Cancel selection' : 'Select tasks'}
+            title={selectionProps.selectionMode ? t('cancelSelect', 'Cancel selection') : t('select', 'Select tasks')}
           >
             {selectionProps.selectedCount && selectionProps.selectedCount > 0
               ? `${selectionProps.selectedCount}`
-              : 'Select'}
+              : t('select', 'Select')}
           </Button>
         ) : null}
       </div>
@@ -201,10 +226,10 @@ export function TaskFilterBar({
             onClick={selectionProps.onToggleSelectionMode}
           >
             {selectionProps.selectedCount && selectionProps.selectedCount > 0
-              ? `${selectionProps.selectedCount} selected`
+              ? `${selectionProps.selectedCount} ${t('selectedCount', 'selected')}`
               : selectionProps.selectionMode
-                ? 'Cancel select'
-                : 'Select'}
+                ? t('cancelSelect', 'Cancel select')
+                : t('select', 'Select')}
           </Button>
         ) : null}
         {compact ? (
@@ -216,32 +241,32 @@ export function TaskFilterBar({
               onClick={() => setSheet(true)}
               data-testid="open-filters-desktop"
             >
-              Filter: {activeCount ? activeCount : 'All'}
+              {language === 'fa' ? 'فیلتر:' : 'Filter:'} {activeCount ? activeCount : language === 'fa' ? 'همه' : 'All'}
             </Button>
             {showSort ? (
               <DropdownMenu
                 align="start"
                 trigger={chip(
-                  `Sort: ${SORT_LABEL[filters.sort]} ${filters.order === 'asc' ? '↑' : '↓'}`,
+                  `${t('sortBy', 'Sort')}: ${getSortLabel(filters.sort)} ${filters.order === 'asc' ? '↑' : '↓'}`,
                   false,
                 )}
                 items={[
                   ...sortKeys.map((k) => ({
                     key: `s-${k}`,
-                    label: SORT_LABEL[k],
+                    label: getSortLabel(k),
                     selected: filters.sort === k,
                     onSelect: () => set({ sort: k }),
                   })),
                   {
                     key: 'asc',
-                    label: 'Ascending',
+                    label: t('orderAsc', 'Ascending'),
                     icon: 'up' as const,
                     selected: filters.order === 'asc',
                     onSelect: () => set({ order: 'asc' }),
                   },
                   {
                     key: 'desc',
-                    label: 'Descending',
+                    label: t('orderDesc', 'Descending'),
                     icon: 'down' as const,
                     selected: filters.order === 'desc',
                     onSelect: () => set({ order: 'desc' }),
@@ -256,7 +281,7 @@ export function TaskFilterBar({
                 onClick={reset}
                 data-testid="clear-filters"
               >
-                Clear filters
+                {t('clearFilters', 'Clear filters')}
               </Button>
             ) : null}
           </>
@@ -272,15 +297,15 @@ export function TaskFilterBar({
             <DropdownMenu
               align="start"
               trigger={chip(
-                `Priority: ${filters.priority ? PRIORITY_LABEL[filters.priority] : 'All'}`,
+                `${t('priority', 'Priority')}: ${filters.priority ? getPriorityLabel(filters.priority, language) : (language === 'fa' ? 'همه' : 'All')}`,
                 !!filters.priority,
               )}
               items={items(
                 [
-                  { value: '' as const, label: 'All priorities' },
+                  { value: '' as const, label: t('allPriorities', 'All priorities') },
                   ...PRIORITY.map((p) => ({
                     value: p,
-                    label: PRIORITY_LABEL[p],
+                    label: getPriorityLabel(p, language),
                     icon: 'flag' as const,
                     iconClassName: PRIORITY_COLOR[p],
                   })),
@@ -293,13 +318,13 @@ export function TaskFilterBar({
               <DropdownMenu
                 align="start"
                 trigger={chip(
-                  `Status: ${filters.status ? TASK_STATUS_LABEL[filters.status] : 'All'}`,
+                  `${t('status', 'Status')}: ${filters.status ? getStatusLabel(filters.status, language) : (language === 'fa' ? 'همه' : 'All')}`,
                   !!filters.status,
                 )}
                 items={items(
                   [
-                    { value: '' as const, label: 'Any status' },
-                    ...TASK_STATUS.map((s) => ({ value: s, label: TASK_STATUS_LABEL[s] })),
+                    { value: '' as const, label: t('allStatuses', 'All statuses') },
+                    ...TASK_STATUS.map((s) => ({ value: s, label: getStatusLabel(s, language) })),
                   ],
                   filters.status,
                   (v) => set({ status: v }),
@@ -309,10 +334,10 @@ export function TaskFilterBar({
             {tags.length ? (
               <DropdownMenu
                 align="start"
-                trigger={chip(filters.tag ? `Tag: #${filters.tag}` : 'Tags: All', !!filters.tag)}
+                trigger={chip(filters.tag ? `Tag: #${filters.tag}` : (language === 'fa' ? 'برچسب‌ها: همه' : 'Tags: All'), !!filters.tag)}
                 items={items(
                   [
-                    { value: '', label: 'All tags' },
+                    { value: '', label: language === 'fa' ? 'همه برچسب‌ها' : 'All tags' },
                     ...tags.map((t) => ({ value: t.slug, label: `#${t.name}` })),
                   ],
                   filters.tag,
@@ -323,11 +348,11 @@ export function TaskFilterBar({
             <DropdownMenu
               align="start"
               trigger={chip(
-                PSTATUS_LABEL[filters.projectStatus].replace(' projects', ''),
+                getPstatusLabel(filters.projectStatus),
                 filters.projectStatus !== 'ACTIVE',
               )}
               items={items(
-                PROJECT_STATUS_FILTER.map((v) => ({ value: v, label: PSTATUS_LABEL[v] })),
+                PROJECT_STATUS_FILTER.map((v) => ({ value: v, label: getPstatusLabel(v) })),
                 filters.projectStatus,
                 (v) => set({ projectStatus: v }),
               )}
@@ -343,33 +368,33 @@ export function TaskFilterBar({
                 leadingIcon={filters.hideCompleted ? 'check' : 'completed'}
                 onClick={() => set({ hideCompleted: !filters.hideCompleted })}
               >
-                Hide completed
+                {language === 'fa' ? 'مخفی کردن تکمیل‌شده‌ها' : 'Hide completed'}
               </Button>
             ) : null}
             {showSort ? (
               <DropdownMenu
                 align="start"
                 trigger={chip(
-                  `Sort: ${SORT_LABEL[filters.sort]} ${filters.order === 'asc' ? '↑' : '↓'}`,
+                  `${t('sortBy', 'Sort')}: ${getSortLabel(filters.sort)} ${filters.order === 'asc' ? '↑' : '↓'}`,
                   false,
                 )}
                 items={[
                   ...sortKeys.map((k) => ({
                     key: `s-${k}`,
-                    label: SORT_LABEL[k],
+                    label: getSortLabel(k),
                     selected: filters.sort === k,
                     onSelect: () => set({ sort: k }),
                   })),
                   {
                     key: 'asc',
-                    label: 'Ascending',
+                    label: t('orderAsc', 'Ascending'),
                     icon: 'up' as const,
                     selected: filters.order === 'asc',
                     onSelect: () => set({ order: 'asc' }),
                   },
                   {
                     key: 'desc',
-                    label: 'Descending',
+                    label: t('orderDesc', 'Descending'),
                     icon: 'down' as const,
                     selected: filters.order === 'desc',
                     onSelect: () => set({ order: 'desc' }),
@@ -384,7 +409,7 @@ export function TaskFilterBar({
                 onClick={reset}
                 data-testid="clear-filters"
               >
-                Clear filters
+                {t('clearFilters', 'Clear filters')}
               </Button>
             ) : null}
           </>
@@ -397,12 +422,18 @@ export function TaskFilterBar({
         onClose={() => setSheet(false)}
         variant="sheet"
         showClose
-        title="Filter your tasks"
+        title={language === 'fa' ? 'فیلتر کردن وظایف' : 'Filter your tasks'}
         actions={
           <>
-            <Button onClick={reset}>Reset all</Button>
+            <Button onClick={reset}>{language === 'fa' ? 'پاک کردن همه' : 'Reset all'}</Button>
             <Button variant="primary" onClick={() => setSheet(false)} data-testid="show-results">
-              {total !== undefined ? `Show ${total} task${total === 1 ? '' : 's'}` : 'Show tasks'}
+              {total !== undefined
+                ? language === 'fa'
+                  ? `نمایش ${total} وظیفه`
+                  : `Show ${total} task${total === 1 ? '' : 's'}`
+                : language === 'fa'
+                  ? 'نمایش وظایف'
+                  : 'Show tasks'}
             </Button>
           </>
         }
@@ -410,7 +441,7 @@ export function TaskFilterBar({
         <div className="flex flex-col gap-4">
           {showProject ? (
             <Select
-              label="Project"
+              label={t('project', 'Project')}
               value={filters.project}
               onChange={(e) => set({ project: e.target.value })}
             >
@@ -422,45 +453,45 @@ export function TaskFilterBar({
             </Select>
           ) : null}
           <Select
-            label="Project status"
+            label={language === 'fa' ? 'وضعیت پروژه' : 'Project status'}
             value={filters.projectStatus}
             onChange={(e) => set({ projectStatus: e.target.value as ProjectStatusFilter })}
           >
             {PROJECT_STATUS_FILTER.map((v) => (
               <option key={v} value={v}>
-                {PSTATUS_LABEL[v]}
+                {getPstatusLabel(v)}
               </option>
             ))}
           </Select>
           <Select
-            label="Priority"
+            label={t('priority', 'Priority')}
             value={filters.priority}
             onChange={(e) => set({ priority: e.target.value as FilterState['priority'] })}
           >
-            <option value="">All priorities</option>
+            <option value="">{t('allPriorities', 'All priorities')}</option>
             {PRIORITY.map((p) => (
               <option key={p} value={p}>
-                {PRIORITY_LABEL[p]}
+                {getPriorityLabel(p, language)}
               </option>
             ))}
           </Select>
           {showStatus ? (
             <Select
-              label="Status"
+              label={t('status', 'Status')}
               value={filters.status}
               onChange={(e) => set({ status: e.target.value as FilterState['status'] })}
             >
-              <option value="">Any status</option>
+              <option value="">{t('allStatuses', 'All statuses')}</option>
               {TASK_STATUS.map((s) => (
                 <option key={s} value={s}>
-                  {TASK_STATUS_LABEL[s]}
+                  {getStatusLabel(s, language)}
                 </option>
               ))}
             </Select>
           ) : null}
           {tags.length ? (
-            <Select label="Tag" value={filters.tag} onChange={(e) => set({ tag: e.target.value })}>
-              <option value="">All tags</option>
+            <Select label={t('tags', 'Tag')} value={filters.tag} onChange={(e) => set({ tag: e.target.value })}>
+              <option value="">{language === 'fa' ? 'همه برچسب‌ها' : 'All tags'}</option>
               {tags.map((t) => (
                 <option key={t.id} value={t.slug}>
                   #{t.name}
@@ -471,29 +502,29 @@ export function TaskFilterBar({
           {showSort ? (
             <div className="grid grid-cols-2 gap-3">
               <Select
-                label="Sort by"
+                label={t('sortBy', 'Sort by')}
                 value={filters.sort}
                 onChange={(e) => set({ sort: e.target.value as TaskSort })}
               >
                 {sortKeys.map((k) => (
                   <option key={k} value={k}>
-                    {SORT_LABEL[k]}
+                    {getSortLabel(k)}
                   </option>
                 ))}
               </Select>
               <Select
-                label="Order"
+                label={language === 'fa' ? 'ترتیب' : 'Order'}
                 value={filters.order}
                 onChange={(e) => set({ order: e.target.value as FilterState['order'] })}
               >
-                <option value="asc">Ascending</option>
-                <option value="desc">Descending</option>
+                <option value="asc">{t('orderAsc', 'Ascending')}</option>
+                <option value="desc">{t('orderDesc', 'Descending')}</option>
               </Select>
             </div>
           ) : null}
           {showHide ? (
             <Checkbox
-              label="Hide completed"
+              label={language === 'fa' ? 'مخفی کردن تکمیل‌شده‌ها' : 'Hide completed'}
               checked={filters.hideCompleted}
               onChange={(e) => set({ hideCompleted: e.target.checked })}
             />

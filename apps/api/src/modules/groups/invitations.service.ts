@@ -30,6 +30,8 @@ export class InvitationsService {
     dto: InviteMemberDto,
   ): Promise<InvitationDto> {
     if (m.isPersonal) throw ApiException.forbidden('A personal workspace can’t be shared.');
+    if (user.email.endsWith('@guest.wysp.local'))
+      throw ApiException.forbidden('Guest accounts cannot invite members. Please sign up or log in.');
     if (!canManageMembers(m)) throw ApiException.forbidden('Only group admins can invite people.');
 
     const existing = await this.prisma.groupMember.findFirst({
@@ -112,6 +114,9 @@ export class InvitationsService {
   // ───────────────────────────── helpers ─────────────────────────────
 
   private async accept(user: SessionUser, row: InvitationRow): Promise<{ groupId: string }> {
+    if (user.email.endsWith('@guest.wysp.local')) {
+      throw ApiException.forbidden('Guest accounts cannot join groups. Please sign up or log in.');
+    }
     await this.prisma.$transaction([
       this.prisma.groupMember.upsert({
         where: { groupId_userId: { groupId: row.groupId, userId: user.id } },

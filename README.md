@@ -34,15 +34,15 @@ The API contains additional task-management operations intended to support later
 
 ## 2. Technology stack
 
-| Area | Technology |
-| --- | --- |
-| Language | TypeScript |
-| Web application | React and Vite |
-| API | NestJS |
-| ORM and database client | Prisma |
-| Database | PostgreSQL |
-| Monorepo package manager | pnpm |
-| Local database runtime | Docker Compose |
+| Area                     | Technology     |
+| ------------------------ | -------------- |
+| Language                 | TypeScript     |
+| Web application          | React and Vite |
+| API                      | NestJS         |
+| ORM and database client  | Prisma         |
+| Database                 | PostgreSQL     |
+| Monorepo package manager | pnpm           |
+| Local database runtime   | Docker Compose |
 
 ## 3. Requirements
 
@@ -149,10 +149,10 @@ pnpm dev:web
 
 ### Local addresses
 
-| Service | Address |
-| --- | --- |
-| Web application | <http://localhost:5173> |
-| API | <http://localhost:3000> |
+| Service                     | Address                          |
+| --------------------------- | -------------------------------- |
+| Web application             | <http://localhost:5173>          |
+| API                         | <http://localhost:3000>          |
 | API documentation (Swagger) | <http://localhost:3000/api/docs> |
 
 Stop each running process with `Ctrl+C` in its terminal window. To stop the PostgreSQL container, use `pnpm db:down` after stopping the application services.
@@ -161,17 +161,17 @@ Stop each running process with `Ctrl+C` in its terminal window. To stop the Post
 
 Run these from the repository root.
 
-| Command | Purpose |
-| --- | --- |
-| `pnpm check` | Run formatting checks, linting, type-checking, and build checks |
-| `pnpm test` | Run the API test suite |
-| `pnpm db:up` | Start the PostgreSQL container |
-| `pnpm db:down` | Stop the PostgreSQL container |
-| `pnpm db:generate` | Generate Prisma Client |
-| `pnpm db:migrate` | Apply database migrations |
-| `pnpm db:status` | Show database migration status |
-| `pnpm db:seed` | Load development seed data |
-| `pnpm db:studio` | Open Prisma Studio |
+| Command            | Purpose                                                         |
+| ------------------ | --------------------------------------------------------------- |
+| `pnpm check`       | Run formatting checks, linting, type-checking, and build checks |
+| `pnpm test`        | Run the API test suite                                          |
+| `pnpm db:up`       | Start the PostgreSQL container                                  |
+| `pnpm db:down`     | Stop the PostgreSQL container                                   |
+| `pnpm db:generate` | Generate Prisma Client                                          |
+| `pnpm db:migrate`  | Apply database migrations                                       |
+| `pnpm db:status`   | Show database migration status                                  |
+| `pnpm db:seed`     | Load development seed data                                      |
+| `pnpm db:studio`   | Open Prisma Studio                                              |
 
 ## 7. Troubleshooting
 
@@ -282,15 +282,15 @@ API از عملیات مدیریتی بیشتری برای پشتیبانی از
 
 ## ۲. فناوری‌های مورد استفاده
 
-| بخش | فناوری |
-| --- | --- |
-| زبان برنامه‌نویسی | TypeScript |
-| برنامهٔ وب | React و Vite |
-| API | NestJS |
-| ORM و ابزار ارتباط با پایگاه داده | Prisma |
-| پایگاه داده | PostgreSQL |
-| مدیریت بسته‌های مخزن | pnpm |
-| اجرای محلی پایگاه داده | Docker Compose |
+| بخش                               | فناوری         |
+| --------------------------------- | -------------- |
+| زبان برنامه‌نویسی                 | TypeScript     |
+| برنامهٔ وب                        | React و Vite   |
+| API                               | NestJS         |
+| ORM و ابزار ارتباط با پایگاه داده | Prisma         |
+| پایگاه داده                       | PostgreSQL     |
+| مدیریت بسته‌های مخزن              | pnpm           |
+| اجرای محلی پایگاه داده            | Docker Compose |
 
 ## ۳. پیش‌نیازها
 
@@ -397,10 +397,10 @@ pnpm dev:web
 
 ### نشانی سرویس‌ها
 
-| سرویس | نشانی |
-| --- | --- |
-| برنامهٔ وب | <http://localhost:5173> |
-| API | <http://localhost:3000> |
+| سرویس                 | نشانی                            |
+| --------------------- | -------------------------------- |
+| برنامهٔ وب            | <http://localhost:5173>          |
+| API                   | <http://localhost:3000>          |
 | مستندات API (Swagger) | <http://localhost:3000/api/docs> |
 
 برای متوقف‌کردن هر فرایند، در پنجرهٔ ترمینال مربوطه `Ctrl+C` را فشار دهید. پس از توقف سرویس‌های برنامه، برای متوقف‌کردن کانتینر PostgreSQL می‌توانید از `pnpm db:down` استفاده کنید.
@@ -409,17 +409,17 @@ pnpm dev:web
 
 دستورهای زیر از ریشهٔ مخزن اجرا می‌شوند.
 
-| دستور | کاربرد |
-| --- | --- |
-| `pnpm check` | بررسی قالب‌بندی، lint، صحت نوع‌ها و build |
-| `pnpm test` | اجرای مجموعهٔ آزمون‌های API |
-| `pnpm db:up` | اجرای کانتینر PostgreSQL |
-| `pnpm db:down` | متوقف‌کردن کانتینر PostgreSQL |
-| `pnpm db:generate` | ساخت Prisma Client |
-| `pnpm db:migrate` | اعمال مهاجرت‌های پایگاه داده |
-| `pnpm db:status` | نمایش وضعیت مهاجرت‌های پایگاه داده |
-| `pnpm db:seed` | افزودن داده‌های نمونهٔ توسعه |
-| `pnpm db:studio` | اجرای Prisma Studio |
+| دستور              | کاربرد                                    |
+| ------------------ | ----------------------------------------- |
+| `pnpm check`       | بررسی قالب‌بندی، lint، صحت نوع‌ها و build |
+| `pnpm test`        | اجرای مجموعهٔ آزمون‌های API               |
+| `pnpm db:up`       | اجرای کانتینر PostgreSQL                  |
+| `pnpm db:down`     | متوقف‌کردن کانتینر PostgreSQL             |
+| `pnpm db:generate` | ساخت Prisma Client                        |
+| `pnpm db:migrate`  | اعمال مهاجرت‌های پایگاه داده              |
+| `pnpm db:status`   | نمایش وضعیت مهاجرت‌های پایگاه داده        |
+| `pnpm db:seed`     | افزودن داده‌های نمونهٔ توسعه              |
+| `pnpm db:studio`   | اجرای Prisma Studio                       |
 
 ## ۷. رفع اشکال‌های متداول
 

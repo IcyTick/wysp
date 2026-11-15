@@ -3,6 +3,8 @@ import type { TaskDto } from '@wysp/shared';
 import { TASK_LIMITS } from '@wysp/shared';
 import { ApiError } from '@/shared/api/client';
 import { cn } from '@/shared/lib/cn';
+import { toPersianDigits } from '@/shared/lib/dates';
+import { useT } from '@/shared/lib/i18n';
 import { Checkbox, IconButton, Progress, useToast } from '@/shared/ui';
 import { useSubtaskMutations } from '../hooks/queries';
 import { subtaskProgress } from '../lib/display';
@@ -17,6 +19,7 @@ export function SubtaskList({
   canEdit?: boolean;
   canTick?: boolean;
 }) {
+  const { lang } = useT();
   const m = useSubtaskMutations(task.id);
   const toast = useToast();
   const [title, setTitle] = useState('');
@@ -25,21 +28,39 @@ export function SubtaskList({
     toast.show({
       tone: 'error',
       title: what,
-      description: e instanceof ApiError ? e.message : 'Please try again.',
+      description:
+        e instanceof ApiError
+          ? e.message
+          : lang === 'fa'
+            ? 'لطفاً دوباره تلاش کنید.'
+            : 'Please try again.',
     });
 
   const add = () => {
     const t = title.trim();
     if (!t) return;
-    m.add.mutate(t, { onSuccess: () => setTitle(''), onError: fail('Couldn’t add the step') });
+    m.add.mutate(t, {
+      onSuccess: () => setTitle(''),
+      onError: fail(lang === 'fa' ? 'افزودن مرحله انجام نشد' : 'Couldn’t add the step'),
+    });
   };
 
   return (
     <div data-testid="subtasks">
       {total > 0 ? (
-        <Progress value={done} max={total} label={`${done} of ${total} small steps`} />
+        <Progress
+          value={done}
+          max={total}
+          label={
+            lang === 'fa'
+              ? `${toPersianDigits(done)} از ${toPersianDigits(total)} مرحله انجام‌شده`
+              : `${done} of ${total} small steps`
+          }
+        />
       ) : (
-        <p className="text-meta text-ink-muted">No small steps yet.</p>
+        <p className="text-meta text-ink-muted">
+          {lang === 'fa' ? 'هنوز مرحله‌ای وجود ندارد.' : 'No small steps yet.'}
+        </p>
       )}
       <ul className="mt-3 flex list-none flex-col gap-1 p-0">
         {task.subtasks.map((s) => (
@@ -50,7 +71,11 @@ export function SubtaskList({
               onChange={(e) =>
                 m.update.mutate(
                   { id: s.id, done: e.target.checked },
-                  { onError: fail('Couldn’t update the step') },
+                  {
+                    onError: fail(
+                      lang === 'fa' ? 'به‌روزرسانی مرحله انجام نشد' : 'Couldn’t update the step',
+                    ),
+                  },
                 )
               }
               label={<span className={cn(s.done && 'text-ink-muted line-through')}>{s.title}</span>}
@@ -59,11 +84,19 @@ export function SubtaskList({
             {canEdit ? (
               <IconButton
                 icon="close"
-                label={`Delete step ${s.title}`}
+                label={
+                  lang === 'fa' ? `حذف مرحله ${s.title}` : `Delete step ${s.title}`
+                }
                 variant="ghost"
                 tooltip={false}
                 className="size-8"
-                onClick={() => m.remove.mutate(s.id, { onError: fail('Couldn’t delete the step') })}
+                onClick={() =>
+                  m.remove.mutate(s.id, {
+                    onError: fail(
+                      lang === 'fa' ? 'حذف مرحله انجام نشد' : 'Couldn’t delete the step',
+                    ),
+                  })
+                }
               />
             ) : null}
           </li>
@@ -72,7 +105,7 @@ export function SubtaskList({
       {canEdit ? (
         <div className="mt-2">
           <label className="sr-only" htmlFor={`add-step-${task.id}`}>
-            Add a small step
+            {lang === 'fa' ? 'افزودن مرحله کوچک' : 'Add a small step'}
           </label>
           <input
             id={`add-step-${task.id}`}
@@ -85,7 +118,7 @@ export function SubtaskList({
               }
             }}
             maxLength={TASK_LIMITS.subtaskTitleMax}
-            placeholder="+ Add a small step"
+            placeholder={lang === 'fa' ? '+ افزودن مرحله کوچک' : '+ Add a small step'}
             disabled={m.add.isPending}
             className="border-line bg-field text-body text-ink placeholder:text-ink-subtle focus:border-focus focus:ring-focus rounded-control h-10 w-full border px-3 outline-none focus:ring-1"
           />

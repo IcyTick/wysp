@@ -105,7 +105,10 @@ await step('Forgot password (/forgot-password) form and navigation', async () =>
   await sleep(600);
 
   const url = p.url();
-  assert(url.includes('/forgot-password/sent'), `Expected navigation to /forgot-password/sent, got ${url}`);
+  assert(
+    url.includes('/forgot-password/sent'),
+    `Expected navigation to /forgot-password/sent, got ${url}`,
+  );
   checkNoConsoleErrors(p, 'forgot-password');
   await p.screenshot({ path: `${OUT}/forgot-password-sent.png` });
   await p.close();
@@ -137,10 +140,18 @@ if (authed) {
     const h1 = await sessionPage.$eval('h1', (el) => el.textContent);
     assert(h1.includes('Settings'), `Expected Settings header, got ${h1}`);
 
-    const hasAppearance = await sessionPage.evaluate(() => document.body.textContent.includes('Appearance'));
-    const hasNotifications = await sessionPage.evaluate(() => document.body.textContent.includes('Notifications'));
-    const hasProfile = await sessionPage.evaluate(() => document.body.textContent.includes('Profile'));
-    const hasAccount = await sessionPage.evaluate(() => document.body.textContent.includes('Account & storage'));
+    const hasAppearance = await sessionPage.evaluate(() =>
+      document.body.textContent.includes('Appearance'),
+    );
+    const hasNotifications = await sessionPage.evaluate(() =>
+      document.body.textContent.includes('Notifications'),
+    );
+    const hasProfile = await sessionPage.evaluate(() =>
+      document.body.textContent.includes('Profile'),
+    );
+    const hasAccount = await sessionPage.evaluate(() =>
+      document.body.textContent.includes('Account & storage'),
+    );
 
     assert(hasAppearance, 'Appearance card missing');
     assert(hasNotifications, 'Notifications card missing');
@@ -157,7 +168,9 @@ if (authed) {
     const h1 = await sessionPage.$eval('h1', (el) => el.textContent);
     assert(h1.includes('Completed'), `Expected Completed header, got ${h1}`);
 
-    const hasAside = await sessionPage.evaluate(() => document.body.textContent.includes('Restore a task'));
+    const hasAside = await sessionPage.evaluate(() =>
+      document.body.textContent.includes('Restore a task'),
+    );
     assert(hasAside, 'Restore a task aside panel missing on desktop');
 
     checkNoConsoleErrors(sessionPage, 'completed 1440');
@@ -205,7 +218,10 @@ if (authed) {
     const hasSearch = await mobilePage.$('[data-testid=more-nav-search]');
     const hasSettings = await mobilePage.$('[data-testid=more-nav-settings]');
 
-    assert(hasProjects && hasGroups && hasCompleted && hasSearch && hasSettings, 'More navigation links missing');
+    assert(
+      hasProjects && hasGroups && hasCompleted && hasSearch && hasSettings,
+      'More navigation links missing',
+    );
     checkNoConsoleErrors(mobilePage, 'more 390');
     await mobilePage.screenshot({ path: `${OUT}/more-hub-mobile-390.png` });
   });

@@ -6,10 +6,10 @@ import {
   addMonths,
   formatLong,
   formatMonth,
-  localToday,
   monthGrid,
   monthOf,
   relativeDay,
+  toPersianDigits,
 } from '@/shared/lib/dates';
 import {
   Alert,
@@ -20,6 +20,7 @@ import {
   ListSkeleton,
   SegmentedControl,
 } from '@/shared/ui';
+import { useT } from '@/shared/lib/i18n';
 import { BatchActionBar } from '../components/BatchActionBar';
 import { CalendarGrid } from '../components/CalendarGrid';
 import { TaskDetailPanel } from '../components/TaskDetailPanel';
@@ -41,6 +42,7 @@ export function UpcomingPage() {
   const today = useToday();
   const nav = useNavigate();
   const actions = useTaskActions();
+  const { t, language } = useT();
   const [sp, setSp] = useSearchParams();
   const view: View = sp.get('view') === 'calendar' ? 'calendar' : 'list';
   const { taskId, open, close } = useOpenTask();
@@ -64,13 +66,20 @@ export function UpcomingPage() {
   // ── list view ──
   const list = useTaskList({ ...query, from: today, today, pageSize: 100 }, view === 'list');
   const groups = useMemo(() => {
-    const m = new Map<string, typeof list.items>();
+    const m = new Map<string, TaskDto[]>();
     for (const t of list.items) {
       const d = t.startDate ? (t.startDate >= today ? t.startDate : today) : (t.dueDate ?? today);
-      if (d) m.set(d, [...(m.get(d) ?? []), t]);
+      if (d) {
+        let arr = m.get(d);
+        if (!arr) {
+          arr = [];
+          m.set(d, arr);
+        }
+        arr.push(t);
+      }
     }
     return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [list, today]);
+  }, [list.items, today]);
   const groupByDate = filters.sort === 'due';
 
   // ── calendar view ──
@@ -96,7 +105,7 @@ export function UpcomingPage() {
 
   const addTask = (due?: string) =>
     nav(`/tasks/new?${due ? `due=${due}&` : ''}from=${encodeURIComponent(currentReturnUrl)}`);
-  const grid = monthGrid(month);
+  const grid = useMemo(() => monthGrid(month), [month]);
   const cal = useTasks(
     {
       ...query,
@@ -109,7 +118,10 @@ export function UpcomingPage() {
     },
     view === 'calendar',
   );
-  const dayTasks = (cal.data?.items ?? []).filter((t) => isTaskOnDate(t, selected));
+  const dayTasks = useMemo(
+    () => (cal.data?.items ?? []).filter((t) => isTaskOnDate(t, selected)),
+    [cal.data?.items, selected],
+  );
   const visibleTasks = useMemo(
     () => (view === 'list' ? list.items : dayTasks),
     [view, list.items, dayTasks],
@@ -199,8 +211,8 @@ export function UpcomingPage() {
   return (
     <PageContainer>
       <PageHeader
-        title="Upcoming"
-        subtitle="Future tasks grouped by date, with status, priority, and project context."
+        title={t('upcomingTitle', 'Upcoming')}
+        subtitle={t('upcomingSubtitle', 'Scheduled for tomorrow and beyond.')}
         actions={
           <Button
             variant="primary"
@@ -208,7 +220,7 @@ export function UpcomingPage() {
             onClick={() => addTask(view === 'calendar' ? selected : undefined)}
             data-testid="add-task"
           >
-            Add task
+            {t('addTask', 'Add task')}
           </Button>
         }
       />
@@ -223,8 +235,8 @@ export function UpcomingPage() {
             setParam('view', v === 'list' ? null : v);
           }}
           options={[
-            { value: 'calendar', label: 'Calendar' },
-            { value: 'list', label: 'List' },
+            { value: 'calendar', label: t('viewCalendar', 'Calendar') },
+            { value: 'list', label: t('viewList', 'List') },
           ]}
           className="max-md:flex max-md:w-full [&>label]:max-md:flex-1"
         />
@@ -256,32 +268,32 @@ export function UpcomingPage() {
           <SplitLayout
             panelOpen={!!taskId}
             onClosePanel={close}
-            panelTitle="Task details"
+            panelTitle={t('taskDetails', 'Task details')}
             panel={taskId ? <TaskDetailPanel taskId={taskId} onClose={close} /> : null}
           >
             {list.isPending ? (
               <ListSkeleton rows={4} />
             ) : list.isError ? (
               <ErrorState
-                title="Couldn’t load upcoming tasks."
+                title={language === 'fa' ? 'بارگذاری وظایف با خطا مواجه شد.' : 'Couldn’t load upcoming tasks.'}
                 onRetry={() => void list.refetch()}
               />
             ) : list.items.length === 0 ? (
               isActive ? (
                 <EmptyState
-                  title="Nothing matches those filters."
-                  action={<Button onClick={reset}>Clear filters</Button>}
+                  title={t('emptyFiltersTitle', 'Nothing matches those filters.')}
+                  action={<Button onClick={reset}>{t('clearFilters', 'Clear filters')}</Button>}
                 />
               ) : (
                 <EmptyState
-                  title="Nothing coming up."
+                  title={t('emptyUpcomingTitle', 'Nothing coming up.')}
                   action={
                     <Button variant="primary" leadingIcon="add" onClick={() => addTask()}>
-                      Add a task
+                      {t('addTask', 'Add a task')}
                     </Button>
                   }
                 >
-                  Tasks scheduled for today or later will appear here.
+                  {t('emptyUpcomingMsg', 'Tasks scheduled for today or later will appear here.')}
                 </EmptyState>
               )
             ) : groupByDate ? (
@@ -303,11 +315,11 @@ export function UpcomingPage() {
                       title={
                         <>
                           <span className="max-md:hidden">
-                            {relativeDay(date, today) ? `${relativeDay(date, today)} · ` : ''}
-                            {formatLong(date)}
+                            {relativeDay(date, today, language) ? `${relativeDay(date, today, language)} · ` : ''}
+                            {formatLong(date, language)}
                           </span>
                           <span className="text-link md:hidden">
-                            {formatLong(date).replace(/, \d{4}$/, '')}
+                            {formatLong(date, language).replace(/, \d{4}$/, '')}
                           </span>
                         </>
                       }
@@ -347,7 +359,7 @@ export function UpcomingPage() {
                       loading={list.isFetchingNextPage}
                       onClick={() => void list.fetchNextPage()}
                     >
-                      Show more
+                      {t('showMore', 'Show more')}
                     </Button>
                   </div>
                 ) : null}
@@ -361,7 +373,7 @@ export function UpcomingPage() {
                       loading={list.isFetchingNextPage}
                       onClick={() => void list.fetchNextPage()}
                     >
-                      Show more
+                      {t('showMore', 'Show more')}
                     </Button>
                   </div>
                 ) : null}
@@ -373,13 +385,13 @@ export function UpcomingPage() {
             inline={false}
             panelOpen={!!taskId}
             onClosePanel={close}
-            panelTitle="Task details"
+            panelTitle={t('taskDetails', 'Task details')}
             panel={taskId ? <TaskDetailPanel taskId={taskId} onClose={close} /> : null}
           >
             <div className="mb-4 flex items-center gap-2" data-testid="calendar-nav">
               <IconButton
                 icon="back"
-                label="Previous month"
+                label={language === 'fa' ? 'ماه قبل' : 'Previous month'}
                 onClick={() => goMonth(addMonths(month, -1))}
               />
               <h2
@@ -387,16 +399,16 @@ export function UpcomingPage() {
                 aria-live="polite"
                 data-testid="calendar-title"
               >
-                {formatMonth(month)}
+                {formatMonth(month, language)}
               </h2>
               <IconButton
                 icon="forward"
-                label="Next month"
+                label={language === 'fa' ? 'ماه بعد' : 'Next month'}
                 onClick={() => goMonth(addMonths(month, 1))}
               />
               {selected !== today ? (
                 <Button
-                  className="ml-auto"
+                  className="ml-auto rtl:ml-0 rtl:mr-auto"
                   onClick={() =>
                     setSp(
                       (p) => {
@@ -409,12 +421,15 @@ export function UpcomingPage() {
                     )
                   }
                 >
-                  Today
+                  {t('today', 'Today')}
                 </Button>
               ) : null}
             </div>
             {cal.isError ? (
-              <ErrorState title="Couldn’t load the calendar." onRetry={() => void cal.refetch()} />
+              <ErrorState
+                title={language === 'fa' ? 'بارگذاری تقویم با خطا مواجه شد.' : 'Couldn’t load the calendar.'}
+                onRetry={() => void cal.refetch()}
+              />
             ) : (
               <div
                 className="flex flex-col gap-6 lg:flex-row lg:items-start"
@@ -434,15 +449,15 @@ export function UpcomingPage() {
                   />
                   <p className="text-caption text-ink-muted mt-3 flex flex-wrap gap-x-4 gap-y-1">
                     <span>
-                      <b className="text-amber">!</b> Overdue
+                      <b className="text-amber">!</b> {t('overdue', 'Overdue')}
                     </span>
-                    <span>✓ Completed</span>
-                    <span>Cyan date: today</span>
-                    <span>Outline: selected date</span>
+                    <span>✓ {t('statusDone', 'Completed')}</span>
+                    <span>{language === 'fa' ? 'تاریخ فیروزه‌ای: امروز' : 'Cyan date: today'}</span>
+                    <span>{language === 'fa' ? 'کادر: تاریخ انتخاب شده' : 'Outline: selected date'}</span>
                   </p>
                   {cal.data && cal.data.total > cal.data.items.length ? (
-                    <Alert tone="info" title="Showing the first 200 tasks" className="mt-4">
-                      Narrow the filters to see everything in this month.
+                    <Alert tone="info" title={language === 'fa' ? `نمایش ${toPersianDigits(200)} وظیفه اول` : 'Showing the first 200 tasks'} className="mt-4">
+                      {language === 'fa' ? 'برای مشاهده تمام موارد، فیلترها را محدودتر کنید.' : 'Narrow the filters to see everything in this month.'}
                     </Alert>
                   ) : null}
                 </div>
@@ -451,18 +466,18 @@ export function UpcomingPage() {
                   aria-label="Selected day"
                   data-testid="day-panel"
                 >
-                  <h3 className="text-heading font-medium">{formatLong(selected)}</h3>
+                  <h3 className="text-heading font-medium">{formatLong(selected, language)}</h3>
                   <p className="text-meta text-ink-muted mt-1">
                     {cal.isPending
-                      ? 'Loading…'
-                      : `${dayTasks.length} task${dayTasks.length === 1 ? '' : 's'}${dayTasks.length ? ' · Select a task for details' : ''}`}
+                      ? t('loading', 'Loading…')
+                      : `${language === 'fa' ? `${toPersianDigits(dayTasks.length)} وظیفه` : `${dayTasks.length} task${dayTasks.length === 1 ? '' : 's'}`}${dayTasks.length ? (language === 'fa' ? ' · یک وظیفه را انتخاب کنید' : ' · Select a task for details') : ''}`}
                   </p>
                   {cal.isPending ? (
                     <ListSkeleton rows={2} className="mt-3" />
                   ) : dayTasks.length === 0 ? (
                     <div className="mt-3">
                       <Button leadingIcon="add" onClick={() => addTask(selected)}>
-                        Add a task for this day
+                        {language === 'fa' ? 'افزودن وظیفه برای این روز' : 'Add a task for this day'}
                       </Button>
                     </div>
                   ) : (

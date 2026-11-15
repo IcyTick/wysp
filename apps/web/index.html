@@ -7,12 +7,16 @@
     <meta name="description" content="WYSP — a little light for what's next." />
     <title>WYSP</title>
     <script>
-      // Apply stored theme before first paint (avoids flash). Mirrors stores/ui.store.ts.
+      // Apply stored theme and language before first paint (avoids flash). Mirrors stores/ui.store.ts.
       try {
-        var p = JSON.parse(localStorage.getItem('wysp-ui') || '{}').state?.theme || 'dark';
+        var s = JSON.parse(localStorage.getItem('wysp-ui') || '{}').state || {};
+        var p = s.theme || 'dark';
+        var lang = s.language || 'en';
         var dark =
           p === 'dark' || (p === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        document.documentElement.lang = lang;
+        document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr';
       } catch (e) {}
     </script>
   </head>

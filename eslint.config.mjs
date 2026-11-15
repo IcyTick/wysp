@@ -52,8 +52,14 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {
-    files: ['apps/api/**/*.spec.ts', 'apps/api/**/*.e2e-spec.ts', 'apps/api/test/**/*.ts'],
+    files: [
+      'apps/api/**/*.spec.ts',
+      'apps/api/**/*.e2e-spec.ts',
+      'apps/api/test/**/*.ts',
+      'apps/web/src/tests/**/*.ts',
+    ],
     languageOptions: { globals: { ...globals.node, ...globals.jest } },
+    rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
   {
     // NestJS relies on constructor parameter properties + decorators for DI

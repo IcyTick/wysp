@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { Icon } from '@/shared/ui';
+import { useT, toPersianDigits } from '@/shared/lib/i18n';
 
 /** "Overdue · 1", "Due today · 6": heading + count, collapsible. */
 export function TaskSection({
@@ -29,6 +30,8 @@ export function TaskSection({
   className?: string;
 }) {
   const [open, setOpen] = useState(true);
+  const { t, language } = useT();
+
   return (
     <section
       className={cn(
@@ -49,17 +52,24 @@ export function TaskSection({
             type="button"
             aria-expanded={open}
             onClick={() => setOpen((o) => !o)}
-            className="rounded-chip text-ink-muted hover:text-ink -ml-1 inline-flex size-6 items-center justify-center"
-            aria-label={open ? 'Collapse section' : 'Expand section'}
+            className="rounded-chip text-ink-muted hover:text-ink -ml-1 rtl:-ml-0 rtl:-mr-1 inline-flex size-6 items-center justify-center"
+            aria-label={open ? t('collapseSection', 'Collapse section') : t('expandSection', 'Expand section')}
           >
-            <Icon name={open ? 'down' : 'forward'} size="sm" />
+            <Icon
+              name={open ? 'down' : 'forward'}
+              size="sm"
+            />
           </button>
         ) : null}
         <span className={tone}>{title}</span>
-        {count !== undefined ? <span className="text-ink-muted font-normal">{count}</span> : null}
+        {count !== undefined ? (
+          <span className="text-ink-muted font-normal">
+            {language === 'fa' ? toPersianDigits(count) : count}
+          </span>
+        ) : null}
         {isDropTarget ? (
-          <span className="text-caption text-primary ml-auto animate-pulse font-medium">
-            Drop to move here
+          <span className="text-caption text-primary ml-auto rtl:ml-0 rtl:mr-auto animate-pulse font-medium">
+            {t('dropToMoveHere', 'Drop to move here')}
           </span>
         ) : null}
       </h2>

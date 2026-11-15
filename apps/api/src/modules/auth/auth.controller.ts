@@ -63,6 +63,21 @@ export class AuthController {
     return { user };
   }
 
+  @Public()
+  @Throttle(AUTH_THROTTLE)
+  @Post('guest')
+  @ApiOperation({ summary: 'Sign in as a guest; sets the httpOnly session cookie' })
+  async guest(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResponseDto> {
+    await this.dropExistingSession(req);
+    const { user, session } = await this.auth.guest(meta(req));
+    setSessionCookie(res, this.env, session.token, session.maxAgeMs);
+    res.status(HttpStatus.CREATED);
+    return { user };
+  }
+
   /** Public + idempotent: logging out with a dead/missing session still clears the cookie. */
   @Public()
   @HttpCode(HttpStatus.NO_CONTENT)

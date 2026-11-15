@@ -73,6 +73,29 @@ export class AuthService {
     };
   }
 
+  /** Signs in or creates an ephemeral guest user account and returns a guest session. */
+  async guest(meta: SessionMeta) {
+    const randomId = Math.random().toString(36).substring(2, 10);
+    const email = `guest-${randomId}@guest.wysp.local`;
+    const name = 'Guest';
+    const passwordHash = await this.passwords.hash(Math.random().toString(36));
+    const user = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: { email, name, passwordHash, settings: { create: {} } },
+      });
+      const workspace = await tx.group.create({
+        data: {
+          name: 'Personal workspace',
+          personalOwnerId: created.id,
+          createdById: created.id,
+          members: { create: { userId: created.id, role: 'ADMIN' } },
+        },
+      });
+      return this.toApiUser(created, workspace.id);
+    });
+    return { user, session: await this.sessions.create(user.id, meta) };
+  }
+
   /** Always succeeds from the caller's view (no account enumeration). */
   async forgotPassword(dto: ForgotPasswordDto) {
     const user = await this.prisma.user.findUnique({

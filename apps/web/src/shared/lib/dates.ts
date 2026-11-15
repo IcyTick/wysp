@@ -39,32 +39,76 @@ export const addYearsToDate = (iso: string, n: number): string => {
   return toISO(targetYear, m, clampedDay);
 };
 
-const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', o);
-const short = fmt({ month: 'short', day: 'numeric' });
-const long = fmt({ weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-const mid = fmt({ weekday: 'long', month: 'long', day: 'numeric' });
-const medium = fmt({ month: 'short', day: 'numeric', year: 'numeric' });
-const monthTitle = fmt({ month: 'long', year: 'numeric' });
-const weekdayShort = fmt({ weekday: 'short' });
+const PERSIAN_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+export function toPersianDigits(value: number | string): string {
+  return String(value).replace(/\d/g, (digit) => PERSIAN_DIGITS[Number(digit)] ?? digit);
+}
 
-export const formatShort = (iso: string) => short.format(fromISO(iso)); // Oct 23
-export const formatMedium = (iso: string) => medium.format(fromISO(iso)); // Oct 23, 2026
-export const formatLong = (iso: string) => long.format(fromISO(iso)); // Saturday, October 24, 2026
-export const formatMid = (iso: string) => mid.format(fromISO(iso)); // Saturday, October 24
-export const formatMonth = (ym: string) => monthTitle.format(fromISO(`${ym}-01`)); // October 2026
-export const weekdayLabel = (iso: string) => weekdayShort.format(fromISO(iso));
+const fmt = (locale: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, o);
+
+const shortEn = fmt('en-US', { month: 'short', day: 'numeric' });
+const longEn = fmt('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+const midEn = fmt('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+const mediumEn = fmt('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const monthTitleEn = fmt('en-US', { month: 'long', year: 'numeric' });
+const weekdayShortEn = fmt('en-US', { weekday: 'short' });
+const dayEn = fmt('en-US', { day: 'numeric' });
+
+const shortFa = fmt('fa-IR-u-ca-persian', { month: 'short', day: 'numeric' });
+const longFa = fmt('fa-IR-u-ca-persian', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+const midFa = fmt('fa-IR-u-ca-persian', { weekday: 'long', month: 'long', day: 'numeric' });
+const mediumFa = fmt('fa-IR-u-ca-persian', { month: 'short', day: 'numeric', year: 'numeric' });
+const monthTitleFa = fmt('fa-IR-u-ca-persian', { month: 'long', year: 'numeric' });
+const weekdayShortFa = fmt('fa-IR-u-ca-persian', { weekday: 'short' });
+const dayFa = fmt('fa-IR-u-ca-persian', { day: 'numeric' });
+
+export function formatPersianLong(d: Date): string {
+  const parts = longFa.formatToParts(d);
+  let weekday = '';
+  let day = '';
+  let month = '';
+  let year = '';
+  for (const part of parts) {
+    if (part.type === 'weekday') weekday = part.value;
+    else if (part.type === 'day') day = part.value;
+    else if (part.type === 'month') month = part.value;
+    else if (part.type === 'year') year = part.value;
+  }
+  return `${weekday}، ${day} ${month} ${year}`;
+}
+
+export const formatShort = (iso: string, lang = 'en') =>
+  (lang === 'fa' ? shortFa : shortEn).format(fromISO(iso)); // Oct 23 or ۲ آبان
+export const formatMedium = (iso: string, lang = 'en') =>
+  (lang === 'fa' ? mediumFa : mediumEn).format(fromISO(iso)); // Oct 23, 2026 or ۲ آبان ۱۴۰۵
+export const formatLong = (iso: string, lang = 'en') =>
+  lang === 'fa' ? formatPersianLong(fromISO(iso)) : longEn.format(fromISO(iso)); // Saturday, October 24, 2026 or شنبه، ۲ آبان ۱۴۰۵
+export const formatMid = (iso: string, lang = 'en') =>
+  (lang === 'fa' ? midFa : midEn).format(fromISO(iso)); // Saturday, October 24 or شنبه ۲ آبان
+export const formatMonth = (ym: string, lang = 'en') =>
+  (lang === 'fa' ? monthTitleFa : monthTitleEn).format(fromISO(`${ym}-01`)); // October 2026 or آبان ۱۴۰۵
+export const formatDayNumber = (iso: string, lang = 'en') =>
+  (lang === 'fa' ? dayFa : dayEn).format(fromISO(iso));
+export const weekdayLabel = (iso: string, lang = 'en') =>
+  (lang === 'fa' ? weekdayShortFa : weekdayShortEn).format(fromISO(iso));
+
 export const WEEKDAY_LABELS = Array.from({ length: 7 }, (_, i) => {
   const d = new Date(2026, 9, 17 + i); // 2026-10-17 is Saturday
   return weekdayLabel(
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+    'en',
   );
 });
 
+export const WEEKDAY_LABELS_FA = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
+
+export const getWeekdayLabels = (lang = 'en') => (lang === 'fa' ? WEEKDAY_LABELS_FA : WEEKDAY_LABELS);
+
 /** "Today" / "Tomorrow" / "Yesterday" or null. */
-export function relativeDay(iso: string, today: string): string | null {
-  if (iso === today) return 'Today';
-  if (iso === addDays(today, 1)) return 'Tomorrow';
-  if (iso === addDays(today, -1)) return 'Yesterday';
+export function relativeDay(iso: string, today: string, lang = 'en'): string | null {
+  if (iso === today) return lang === 'fa' ? 'امروز' : 'Today';
+  if (iso === addDays(today, 1)) return lang === 'fa' ? 'فردا' : 'Tomorrow';
+  if (iso === addDays(today, -1)) return lang === 'fa' ? 'دیروز' : 'Yesterday';
   return null;
 }
 
@@ -78,12 +122,13 @@ export function monthGrid(ym: string): string[][] {
   );
 }
 
-export const timeAgo = (iso: string, now = Date.now()): string => {
+export const timeAgo = (iso: string, now = Date.now(), lang = 'en'): string => {
+  const isFa = lang === 'fa';
   const mins = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins} min ago`;
+  if (mins < 1) return isFa ? 'همین حالا' : 'Just now';
+  if (mins < 60) return isFa ? `${toPersianDigits(mins)} دقیقه پیش` : `${mins} min ago`;
   const hrs = Math.round(mins / 60);
-  if (hrs < 24) return `${hrs} hr ago`;
+  if (hrs < 24) return isFa ? `${toPersianDigits(hrs)} ساعت پیش` : `${hrs} hr ago`;
   const days = Math.round(hrs / 24);
-  return days === 1 ? 'Yesterday' : `${days} days ago`;
+  return days === 1 ? (isFa ? 'دیروز' : 'Yesterday') : isFa ? `${toPersianDigits(days)} روز پیش` : `${days} days ago`;
 };

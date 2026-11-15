@@ -32,7 +32,8 @@ import {
   TimeField,
 } from '@/shared/ui';
 import { useProjects, useTags } from '../hooks/queries';
-import { PRIORITY_LABEL, TASK_STATUS_LABEL } from '../lib/display';
+import { getPriorityLabel, getStatusLabel } from '../lib/display';
+import { useT } from '@/shared/lib/i18n';
 import { SubtaskList } from './SubtaskList';
 import { TagInput } from './TagInput';
 
@@ -57,16 +58,17 @@ export function getDefaultTaskTitle(
   category?: string | null,
   tags?: string[] | null,
   repeatCount?: number,
+  lang?: string,
 ): string {
   const cat = category?.trim();
   const firstTag = tags?.[0]?.trim() || '';
-  let base = 'Task';
+  let base = lang === 'fa' ? 'وظیفه' : 'Task';
   if (cat && firstTag) {
-    base = `${cat} - ${firstTag} Task`;
+    base = lang === 'fa' ? `${cat} - ${firstTag}` : `${cat} - ${firstTag} Task`;
   } else if (cat) {
-    base = `${cat} Task`;
+    base = lang === 'fa' ? `${cat}` : `${cat} Task`;
   } else if (firstTag) {
-    base = `${firstTag} Task`;
+    base = lang === 'fa' ? `${firstTag}` : `${firstTag} Task`;
   }
   return repeatCount && repeatCount > 0 ? `${base} (${repeatCount})` : base;
 }
@@ -119,11 +121,14 @@ export function getNextDate(
   return addDays(iso, 1);
 }
 
-export function generateRepeatingInstances(v: TaskFormValues, cfg: RepeatConfig): TaskFormValues[] {
+export function generateRepeatingInstances(
+  v: TaskFormValues,
+  cfg: RepeatConfig,
+  lang?: string,
+): TaskFormValues[] {
   if (!cfg.enabled) return [v];
 
-  const isDefaultTitle = !v.title.trim();
-  const baseTitle = v.title.trim() || getDefaultTaskTitle(v.category, v.tags);
+  const baseTitle = v.title.trim() || getDefaultTaskTitle(v.category, v.tags, 0, lang);
   const baseStart = v.startDate;
   const baseDue = v.dueDate || (baseStart ? baseStart : localToday());
   const until = cfg.untilDate || addMonthsToDate(baseDue, 1);
@@ -240,29 +245,56 @@ export const toInput = (v: TaskFormValues): Omit<CreateTaskInput, 'groupId' | 's
 
 type Errors = Partial<Record<keyof TaskFormValues | 'form', string>>;
 
-function validate(v: TaskFormValues, mode: 'add' | 'edit'): Errors {
+function validate(v: TaskFormValues, mode: 'add' | 'edit', lang: string): Errors {
   const e: Errors = {};
   const trimmed = v.title.trim();
   if (mode === 'edit' && !trimmed) {
-    e.title = 'Enter a task title before saving changes.';
+    e.title =
+      lang === 'fa'
+        ? 'پیش از ذخیره تغییرات، عنوان وظیفه را وارد کنید.'
+        : 'Enter a task title before saving changes.';
   } else if (trimmed) {
     if (!/[\p{L}\p{N}]/u.test(trimmed)) {
-      e.title = 'Task title must contain letters or numbers, not only symbols.';
+      e.title =
+        lang === 'fa'
+          ? 'عنوان وظیفه باید شامل حروف یا اعداد باشد، نه فقط نمادها.'
+          : 'Task title must contain letters or numbers, not only symbols.';
     } else if (trimmed.length > TASK_LIMITS.titleMax) {
-      e.title = `Use ${TASK_LIMITS.titleMax} characters or fewer.`;
+      e.title =
+        lang === 'fa'
+          ? `${TASK_LIMITS.titleMax} نویسه یا کمتر وارد کنید.`
+          : `Use ${TASK_LIMITS.titleMax} characters or fewer.`;
     }
   }
   if (v.description.length > TASK_LIMITS.descriptionMax)
-    e.description = 'That description is too long.';
+    e.description =
+      lang === 'fa' ? 'این توضیحات بیش از حد طولانی است.' : 'That description is too long.';
   if (v.category.length > TASK_LIMITS.categoryMax)
-    e.category = `Use ${TASK_LIMITS.categoryMax} characters or fewer.`;
-  if (v.startTime && !v.startDate) e.startTime = 'Add a start date to set a time.';
-  if (v.dueTime && !v.dueDate) e.dueTime = 'Add a due date to set a time.';
+    e.category =
+      lang === 'fa'
+        ? `${TASK_LIMITS.categoryMax} نویسه یا کمتر وارد کنید.`
+        : `Use ${TASK_LIMITS.categoryMax} characters or fewer.`;
+  if (v.startTime && !v.startDate)
+    e.startTime =
+      lang === 'fa'
+        ? 'برای تعیین ساعت، ابتدا تاریخ شروع را انتخاب کنید.'
+        : 'Add a start date to set a time.';
+  if (v.dueTime && !v.dueDate)
+    e.dueTime =
+      lang === 'fa'
+        ? 'برای تعیین ساعت، ابتدا تاریخ سررسید را انتخاب کنید.'
+        : 'Add a due date to set a time.';
   if (v.startDate && !v.dueDate) {
-    e.dueDate = 'Add a due date when a start date is set.';
+    e.dueDate =
+      lang === 'fa'
+        ? 'هنگام تعیین تاریخ شروع، تاریخ سررسید نیز لازم است.'
+        : 'Add a due date when a start date is set.';
   }
   if (v.startDate && v.dueDate && v.startDate > v.dueDate) {
-    e.dueDate = 'Due date cannot be earlier than start date.';
+    e.dueDate =
+      lang === 'fa'
+        ? 'تاریخ سررسید نمی‌تواند قبل از تاریخ شروع باشد.'
+        : 'Due date cannot be earlier than start date.';
   }
   if (
     v.startDate &&
@@ -272,7 +304,10 @@ function validate(v: TaskFormValues, mode: 'add' | 'edit'): Errors {
     v.dueTime &&
     v.startTime > v.dueTime
   ) {
-    e.dueTime = 'Due time cannot be earlier than start time.';
+    e.dueTime =
+      lang === 'fa'
+        ? 'ساعت سررسید نمی‌تواند قبل از ساعت شروع باشد.'
+        : 'Due time cannot be earlier than start time.';
   }
   return e;
 }
@@ -312,6 +347,7 @@ export function TaskForm({
   members,
   bypassRef,
 }: Props) {
+  const { t, lang } = useT();
   const [v, setV] = useState(() => {
     const today = localToday();
     const isBetween =
@@ -361,7 +397,7 @@ export function TaskForm({
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty, saved]);
 
-  const local = touched ? validate(v, mode) : {};
+  const local = touched ? validate(v, mode, lang) : {};
   const api = serverError instanceof ApiError ? serverError : null;
   const err = (k: keyof TaskFormValues): string | undefined =>
     local[k] ?? api?.fieldMessage(k === 'tags' ? 'tags' : k);
@@ -369,8 +405,8 @@ export function TaskForm({
     setV((p) => ({ ...p, [k]: val }));
 
   const suggestedTitle = useMemo(
-    () => getDefaultTaskTitle(v.category, v.tags),
-    [v.category, v.tags],
+    () => getDefaultTaskTitle(v.category, v.tags, 0, lang),
+    [v.category, v.tags, lang],
   );
 
   const handleStartDateChange = (iso: string) => {
@@ -430,18 +466,28 @@ export function TaskForm({
 
   const repeatInstances = useMemo(() => {
     if (!repeat.enabled) return [];
-    return generateRepeatingInstances(v, repeat);
-  }, [repeat, v]);
+    return generateRepeatingInstances(v, repeat, lang);
+  }, [repeat, v, lang]);
 
   const repeatSummary = useMemo(() => {
     if (!repeat.enabled) return null;
     const count = repeatInstances.length;
-    if (count === 0) return 'No occurrences generated for this range.';
+    if (count === 0)
+      return lang === 'fa'
+        ? 'هیچ موردی برای این بازه ایجاد نشد.'
+        : 'No occurrences generated for this range.';
     const first = repeatInstances[0]?.dueDate;
     const last = repeatInstances[count - 1]?.dueDate;
-    const pattern = count > 1 ? `with repetitions numbered from (1) to (${count - 1})` : '';
-    return `Will create ${count} tasks (${first ? formatShort(first) : ''} to ${last ? formatShort(last) : ''})${pattern ? `, ${pattern}` : ''}.`;
-  }, [repeat.enabled, repeatInstances]);
+    const pattern =
+      count > 1
+        ? lang === 'fa'
+          ? `با شماره‌گذاری تکرارها از (۱) تا (${count - 1})`
+          : `with repetitions numbered from (1) to (${count - 1})`
+        : '';
+    return lang === 'fa'
+      ? `${count} وظیفه ایجاد خواهد شد (${first ? formatShort(first, lang) : ''} تا ${last ? formatShort(last, lang) : ''})${pattern ? `، ${pattern}` : ''}.`
+      : `Will create ${count} tasks (${first ? formatShort(first) : ''} to ${last ? formatShort(last) : ''})${pattern ? `, ${pattern}` : ''}.`;
+  }, [repeat.enabled, repeatInstances, lang]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -453,7 +499,7 @@ export function TaskForm({
       setV(submitValues);
     }
 
-    if (Object.keys(validate(submitValues, mode)).length) return;
+    if (Object.keys(validate(submitValues, mode, lang)).length) return;
     try {
       const afterSave = await onSubmit(submitValues, repeat.enabled ? repeat : undefined);
       savedRef.current = true;
@@ -471,18 +517,21 @@ export function TaskForm({
     <form
       onSubmit={submit}
       noValidate
-      aria-label={mode === 'add' ? 'Add task' : 'Edit task'}
+      aria-label={mode === 'add' ? (lang === 'fa' ? 'افزودن وظیفه' : 'Add task') : lang === 'fa' ? 'ویرایش وظیفه' : 'Edit task'}
       data-testid="task-form"
       className="flex flex-col gap-5"
     >
       {noFieldMatch ? (
-        <Alert tone="error" title="Your changes weren’t saved">
-          {noFieldMatch} Your edits are still here.
+        <Alert
+          tone="error"
+          title={lang === 'fa' ? 'تغییرات شما ذخیره نشد' : 'Your changes weren’t saved'}
+        >
+          {noFieldMatch} {lang === 'fa' ? 'ویرایش‌های شما هنوز اینجا هستند.' : 'Your edits are still here.'}
         </Alert>
       ) : null}
       <div>
         <TextField
-          label="Task title"
+          label={lang === 'fa' ? 'عنوان وظیفه' : 'Task title'}
           autoFocus={mode === 'add'}
           value={v.title}
           maxLength={TASK_LIMITS.titleMax + 20}
@@ -490,8 +539,12 @@ export function TaskForm({
           error={err('title')}
           helper={
             !v.title.trim() && mode === 'add'
-              ? `Leave empty for default: "${suggestedTitle}"`
-              : '1–200 characters · Must contain letters or numbers'
+              ? lang === 'fa'
+                ? `برای پیش‌فرض خالی بگذارید: «${suggestedTitle}»`
+                : `Leave empty for default: "${suggestedTitle}"`
+              : lang === 'fa'
+                ? '۱ تا ۲۰۰ نویسه · باید شامل حروف یا اعداد باشد'
+                : '1–200 characters · Must contain letters or numbers'
           }
           placeholder={suggestedTitle}
         />
@@ -501,22 +554,22 @@ export function TaskForm({
             onClick={() => up('title', suggestedTitle)}
             className="text-caption text-link mt-1.5 inline-flex items-center gap-1 font-medium hover:underline"
           >
-            <span>Auto-fill default:</span>
+            <span>{lang === 'fa' ? 'درج عنوان پیش‌فرض: ' : 'Auto-fill default: '}</span>
             <span className="font-semibold">{suggestedTitle}</span>
           </button>
         ) : null}
       </div>
       <TextArea
-        label="Description"
+        label={lang === 'fa' ? 'توضیحات' : 'Description'}
         value={v.description}
         onChange={(e) => up('description', e.target.value)}
         error={err('description')}
-        placeholder="Add a short description"
+        placeholder={lang === 'fa' ? 'افزودن توضیحات کوتاه' : 'Add a short description'}
       />
 
       <div className="grid gap-5 md:grid-cols-2">
         <Select
-          label="Status"
+          label={lang === 'fa' ? 'وضعیت' : 'Status'}
           value={v.status}
           onChange={(e) => {
             setStatusTouched(true);
@@ -526,63 +579,77 @@ export function TaskForm({
         >
           {TASK_STATUS.map((s) => (
             <option key={s} value={s}>
-              {TASK_STATUS_LABEL[s]}
+              {getStatusLabel(s, lang)}
             </option>
           ))}
         </Select>
         <Select
-          label="Priority"
+          label={lang === 'fa' ? 'اولویت' : 'Priority'}
           value={v.priority}
           onChange={(e) => up('priority', e.target.value as Priority)}
           error={err('priority')}
         >
           {PRIORITY.map((p) => (
             <option key={p} value={p}>
-              {PRIORITY_LABEL[p]}
+              {getPriorityLabel(p, lang)}
             </option>
           ))}
         </Select>
         <DateField
-          label="Start date"
+          label={lang === 'fa' ? 'تاریخ شروع' : 'Start date'}
           name="startDate"
           value={v.startDate}
           onChange={handleStartDateChange}
           error={err('startDate')}
         />
         <TimeField
-          label="Start time"
+          label={lang === 'fa' ? 'ساعت شروع' : 'Start time'}
           name="startTime"
           value={v.startTime}
           onChange={(hhmm) => up('startTime', hhmm)}
           error={err('startTime')}
           disabled={!v.startDate}
-          helper={v.startDate ? undefined : 'Pick a start date first.'}
+          helper={
+            v.startDate
+              ? undefined
+              : lang === 'fa'
+                ? 'ابتدا تاریخ شروع را انتخاب کنید.'
+                : 'Pick a start date first.'
+          }
         />
         <DateField
-          label="Due date"
+          label={lang === 'fa' ? 'تاریخ سررسید' : 'Due date'}
           name="dueDate"
           value={v.dueDate}
           onChange={handleDueDateChange}
           error={err('dueDate')}
         />
         <TimeField
-          label="Due time"
+          label={lang === 'fa' ? 'ساعت سررسید' : 'Due time'}
           name="dueTime"
           value={v.dueTime}
           onChange={(hhmm) => up('dueTime', hhmm)}
           error={err('dueTime')}
           disabled={!v.dueDate}
-          helper={v.dueDate ? undefined : 'Pick a due date first.'}
+          helper={
+            v.dueDate
+              ? undefined
+              : lang === 'fa'
+                ? 'ابتدا تاریخ سررسید را انتخاب کنید.'
+                : 'Pick a due date first.'
+          }
         />
         <Select
-          label="Project"
+          label={lang === 'fa' ? 'پروژه' : 'Project'}
           value={v.projectId}
           onChange={(e) => up('projectId', e.target.value)}
           error={err('projectId')}
         >
-          <option value="">Inbox (no project)</option>
+          <option value="">{lang === 'fa' ? 'صندوق ورودی (بدون پروژه)' : 'Inbox (no project)'}</option>
           {archivedCurrent ? (
-            <option value={archivedCurrent.id}>{archivedCurrent.name} (archived)</option>
+            <option value={archivedCurrent.id}>
+              {archivedCurrent.name} {lang === 'fa' ? '(آرشیو شده)' : '(archived)'}
+            </option>
           ) : null}
           {projects.map((p) => (
             <option key={p.id} value={p.id}>
@@ -592,13 +659,17 @@ export function TaskForm({
         </Select>
         {members ? (
           <Select
-            label="Assignee"
+            label={lang === 'fa' ? 'مسئول' : 'Assignee'}
             value={v.assigneeId}
             onChange={(e) => up('assigneeId', e.target.value)}
             error={err('assigneeId')}
-            helper="Members can update the status of tasks assigned to them."
+            helper={
+              lang === 'fa'
+                ? 'اعضا می‌توانند وضعیت وظایف محول‌شده به خود را تغییر دهند.'
+                : 'Members can update the status of tasks assigned to them.'
+            }
           >
-            <option value="">Unassigned</option>
+            <option value="">{lang === 'fa' ? 'تعیین‌نشده' : 'Unassigned'}</option>
             {members.map((m) => (
               <option key={m.userId} value={m.userId}>
                 {m.name}
@@ -607,11 +678,11 @@ export function TaskForm({
           </Select>
         ) : null}
         <TextField
-          label="Category"
+          label={lang === 'fa' ? 'دسته‌بندی' : 'Category'}
           value={v.category}
           onChange={(e) => up('category', e.target.value)}
           error={err('category')}
-          placeholder="e.g. Design exploration"
+          placeholder={lang === 'fa' ? 'مثلاً بررسی طراحی' : 'e.g. Design exploration'}
         />
       </div>
       <TagInput
@@ -623,7 +694,9 @@ export function TaskForm({
 
       {mode === 'add' ? (
         <fieldset className="border-line rounded-card bg-surface/50 border p-4">
-          <legend className="text-meta text-ink-muted px-1 font-medium">Repeating task</legend>
+          <legend className="text-meta text-ink-muted px-1 font-medium">
+            {lang === 'fa' ? 'وظیفه تکرارشونده' : 'Repeating task'}
+          </legend>
           <div className="flex flex-col gap-4">
             <div className="flex items-center gap-2">
               <Checkbox
@@ -642,31 +715,35 @@ export function TaskForm({
                     return next;
                   });
                 }}
-                label="Repeat this task in a recurring series"
+                label={
+                  lang === 'fa'
+                    ? 'تکرار این وظیفه در یک سری دوره‌ای'
+                    : 'Repeat this task in a recurring series'
+                }
               />
             </div>
             {repeat.enabled ? (
               <div className="border-line flex flex-col gap-4 border-t pt-3">
                 <div className="grid gap-4 md:grid-cols-2">
                   <Select
-                    label="Repeat period"
+                    label={lang === 'fa' ? 'دوره تکرار' : 'Repeat period'}
                     value={repeat.period}
                     onChange={(e) =>
                       setRepeat((p) => ({ ...p, period: e.target.value as RepeatPeriod }))
                     }
                   >
-                    <option value="daily">Daily (every day)</option>
-                    <option value="every_2_days">Every 2 days</option>
-                    <option value="weekly">Weekly (every 7 days)</option>
-                    <option value="every_2_weeks">Every 2 weeks (14 days)</option>
-                    <option value="monthly">Monthly</option>
-                    <option value="custom">Custom interval…</option>
+                    <option value="daily">{lang === 'fa' ? 'روزانه (هر روز)' : 'Daily (every day)'}</option>
+                    <option value="every_2_days">{lang === 'fa' ? 'هر ۲ روز' : 'Every 2 days'}</option>
+                    <option value="weekly">{lang === 'fa' ? 'هفتگی (هر ۷ روز)' : 'Weekly (every 7 days)'}</option>
+                    <option value="every_2_weeks">{lang === 'fa' ? 'هر ۲ هفته (۱۴ روز)' : 'Every 2 weeks (14 days)'}</option>
+                    <option value="monthly">{lang === 'fa' ? 'ماهانه' : 'Monthly'}</option>
+                    <option value="custom">{lang === 'fa' ? 'بازه سفارشی…' : 'Custom interval…'}</option>
                   </Select>
                   {repeat.period === 'custom' ? (
                     <div className="flex gap-2">
                       <div className="w-1/3">
                         <TextField
-                          label="Every"
+                          label={lang === 'fa' ? 'هر' : 'Every'}
                           type="number"
                           min={1}
                           max={365}
@@ -681,7 +758,7 @@ export function TaskForm({
                       </div>
                       <div className="flex-1">
                         <Select
-                          label="Unit"
+                          label={lang === 'fa' ? 'واحد' : 'Unit'}
                           value={repeat.customUnit}
                           onChange={(e) =>
                             setRepeat((p) => ({
@@ -690,10 +767,10 @@ export function TaskForm({
                             }))
                           }
                         >
-                          <option value="day">Day(s)</option>
-                          <option value="week">Week(s)</option>
-                          <option value="month">Month(s)</option>
-                          <option value="year">Year(s)</option>
+                          <option value="day">{lang === 'fa' ? 'روز' : 'Day(s)'}</option>
+                          <option value="week">{lang === 'fa' ? 'هفته' : 'Week(s)'}</option>
+                          <option value="month">{lang === 'fa' ? 'ماه' : 'Month(s)'}</option>
+                          <option value="year">{lang === 'fa' ? 'سال' : 'Year(s)'}</option>
                         </Select>
                       </div>
                     </div>
@@ -702,7 +779,7 @@ export function TaskForm({
 
                 <div className="grid gap-4 md:grid-cols-2">
                   <Select
-                    label="Repeating range"
+                    label={lang === 'fa' ? 'بازه تکرار' : 'Repeating range'}
                     value={repeat.rangePreset}
                     onChange={(e) => {
                       const preset = e.target.value as RepeatRangePreset;
@@ -715,16 +792,16 @@ export function TaskForm({
                       }));
                     }}
                   >
-                    <option value="1_week">For 1 week</option>
-                    <option value="2_weeks">For 2 weeks</option>
-                    <option value="1_month">For 1 month</option>
-                    <option value="3_months">For 3 months</option>
-                    <option value="6_months">For 6 months</option>
-                    <option value="1_year">For 1 year</option>
-                    <option value="custom_date">Until specific date…</option>
+                    <option value="1_week">{lang === 'fa' ? 'به مدت ۱ هفته' : 'For 1 week'}</option>
+                    <option value="2_weeks">{lang === 'fa' ? 'به مدت ۲ هفته' : 'For 2 weeks'}</option>
+                    <option value="1_month">{lang === 'fa' ? 'به مدت ۱ ماه' : 'For 1 month'}</option>
+                    <option value="3_months">{lang === 'fa' ? 'به مدت ۳ ماه' : 'For 3 months'}</option>
+                    <option value="6_months">{lang === 'fa' ? 'به مدت ۶ ماه' : 'For 6 months'}</option>
+                    <option value="1_year">{lang === 'fa' ? 'به مدت ۱ سال' : 'For 1 year'}</option>
+                    <option value="custom_date">{lang === 'fa' ? 'تا تاریخ مشخص…' : 'Until specific date…'}</option>
                   </Select>
                   <DateField
-                    label="Repeat until"
+                    label={lang === 'fa' ? 'تکرار تا تاریخ' : 'Repeat until'}
                     value={repeat.untilDate}
                     onChange={(iso) =>
                       setRepeat((p) => ({ ...p, rangePreset: 'custom_date', untilDate: iso }))
@@ -746,7 +823,9 @@ export function TaskForm({
 
       {mode === 'edit' && task ? (
         <fieldset className="border-line rounded-card border p-4">
-          <legend className="text-meta text-ink-muted px-1 font-medium">Subtasks</legend>
+          <legend className="text-meta text-ink-muted px-1 font-medium">
+            {lang === 'fa' ? 'مراحل کوچک (زیروظیفه)' : 'Subtasks'}
+          </legend>
           <SubtaskList task={task} />
         </fieldset>
       ) : null}
@@ -754,27 +833,41 @@ export function TaskForm({
       <div className="max-md:bg-bg max-md:border-line max-md:-mx-(--w-gutter) max-md:px-(--w-gutter) flex flex-col-reverse gap-3 max-md:sticky max-md:bottom-0 max-md:border-t max-md:py-3 md:flex-row md:items-center">
         <div className="flex gap-3 md:order-1 max-md:[&>*]:flex-1">
           <Button onClick={cancel} data-testid="form-cancel">
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button type="submit" variant="primary" loading={submitting} data-testid="form-submit">
-            {submitting ? 'Saving…' : mode === 'add' ? 'Add task' : 'Save changes'}
+            {submitting
+              ? lang === 'fa'
+                ? 'در حال ذخیره…'
+                : 'Saving…'
+              : mode === 'add'
+                ? lang === 'fa'
+                  ? 'افزودن وظیفه'
+                  : 'Add task'
+                : lang === 'fa'
+                  ? 'ذخیره تغییرات'
+                  : 'Save changes'}
           </Button>
         </div>
         {mode === 'edit' && onDelete ? (
           <Button
             variant="danger"
             leadingIcon="delete"
-            className="md:order-2 md:ml-auto"
+            className="md:order-2 md:ml-auto rtl:md:ml-0 rtl:md:mr-auto"
             onClick={onDelete}
           >
-            Delete task
+            {lang === 'fa' ? 'حذف وظیفه' : 'Delete task'}
           </Button>
         ) : null}
       </div>
       <p className="text-caption text-ink-subtle">
         {mode === 'add'
-          ? 'Changes are saved when you add the task.'
-          : 'Changes are saved when you save. Cancel leaves your task unchanged.'}
+          ? lang === 'fa'
+            ? 'تغییرات با افزودن وظیفه ذخیره می‌شوند.'
+            : 'Changes are saved when you add the task.'
+          : lang === 'fa'
+            ? 'تغییرات با ذخیره کردن اعمال می‌شوند. دکمه لغو وظیفه را بدون تغییر حفظ می‌کند.'
+            : 'Changes are saved when you save. Cancel leaves your task unchanged.'}
       </p>
 
       <Dialog
@@ -782,15 +875,19 @@ export function TaskForm({
         onClose={() => blocker.reset?.()}
         icon="warning"
         tone="warning"
-        title="Discard your changes?"
-        description="Your changes haven’t been saved. Keep editing to avoid losing them."
+        title={lang === 'fa' ? 'صرف‌نظر از تغییرات؟' : 'Discard your changes?'}
+        description={
+          lang === 'fa'
+            ? 'تغییرات شما ذخیره نشده‌اند. برای جلوگیری از دست رفتن آن‌ها، به ویرایش ادامه دهید.'
+            : 'Your changes haven’t been saved. Keep editing to avoid losing them.'
+        }
         actions={
           <>
             <Button autoFocus onClick={() => blocker.reset?.()}>
-              Keep editing
+              {lang === 'fa' ? 'ادامه ویرایش' : 'Keep editing'}
             </Button>
             <Button variant="danger" onClick={() => blocker.proceed?.()}>
-              Discard changes
+              {lang === 'fa' ? 'صرف‌نظر از تغییرات' : 'Discard changes'}
             </Button>
           </>
         }

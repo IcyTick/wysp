@@ -102,6 +102,9 @@ export class GroupsService {
   // ───────────────────────────── group commands ─────────────────────────────
 
   async create(user: SessionUser, dto: CreateGroupDto): Promise<GroupSummaryDto> {
+    if (user.email.endsWith('@guest.wysp.local')) {
+      throw ApiException.forbidden('Guest accounts cannot create groups. Please sign up or log in.');
+    }
     const group = await this.prisma.group.create({
       data: {
         name: dto.name,

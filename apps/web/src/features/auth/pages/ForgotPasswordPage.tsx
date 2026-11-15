@@ -3,11 +3,13 @@ import { Link, useNavigate } from 'react-router';
 import { paths } from '@/app/router/paths';
 import { post } from '@/shared/api/client';
 import { Alert, Button, TextField } from '@/shared/ui';
+import { useT } from '@/shared/lib/i18n';
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 export function ForgotPasswordPage() {
   const nav = useNavigate();
+  const { t, lang } = useT();
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
@@ -15,7 +17,7 @@ export function ForgotPasswordPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!EMAIL.test(email.trim())) {
-      setError('Enter a valid email address.');
+      setError(t('enterValidEmail', 'Enter a valid email address.'));
       return;
     }
 
@@ -35,22 +37,25 @@ export function ForgotPasswordPage() {
   return (
     <form onSubmit={submit} noValidate className="w-full max-w-sm" aria-labelledby="auth-title">
       <h1 id="auth-title" className="text-display text-ink font-medium">
-        Reset your password.
+        {t('resetPasswordTitle', 'Reset your password.')}
       </h1>
       <p className="text-body text-ink-muted mt-3">
-        Enter your account email to receive a password reset link.
+        {t(
+          'resetPasswordSubtitle',
+          'Enter your account email to receive a password reset link.',
+        )}
       </p>
 
       <div className="mt-8 flex flex-col gap-5">
         {error && (
-          <Alert tone="error" title="Invalid email">
+          <Alert tone="error" title={t('invalidEmailAlert', 'Invalid email')}>
             {error}
           </Alert>
         )}
 
         <TextField
           id="forgot-email"
-          label="Email"
+          label={t('email', 'Email')}
           type="email"
           autoComplete="email"
           value={email}
@@ -70,19 +75,19 @@ export function ForgotPasswordPage() {
           loading={loading}
           data-testid="send-reset-link"
         >
-          {loading ? 'Sending…' : 'Send reset link'}
+          {loading ? t('sending', 'Sending…') : t('sendResetLink', 'Send reset link')}
         </Button>
       </div>
 
       <p className="text-meta text-ink-muted mt-6 text-center">
-        Remembered your password?{' '}
+        {lang === 'fa' ? 'رمز عبور را به یاد آوردید؟ ' : 'Remembered your password? '}
         <Link to={paths.logIn} className="text-link rounded-chip font-medium hover:underline">
-          Back to log in
+          {t('backToSignIn', 'Back to log in')}
         </Link>
       </p>
 
       <p className="text-caption text-ink-subtle mt-4 text-center">
-        We respect your privacy and will never share your email.
+        {t('privacyNote', 'We respect your privacy and will never share your email.')}
       </p>
     </form>
   );

@@ -12,13 +12,15 @@ import { cn } from '@/shared/lib/cn';
 import {
   addDays,
   addMonths,
+  formatDayNumber,
   formatMedium,
   formatMonth,
   localToday,
   monthGrid,
   monthOf,
-  WEEKDAY_LABELS,
+  getWeekdayLabels,
 } from '@/shared/lib/dates';
+import { useT } from '@/shared/lib/i18n';
 import { FieldShell, fieldControlClass, fieldStateClass } from './Field';
 import { Icon, type IconName } from './icons';
 import { IconButton } from './IconButton';
@@ -82,14 +84,14 @@ function PickerTrigger({
       className={cn(
         fieldControlClass,
         fieldStateClass(error),
-        'h-(--w-control-h) relative flex items-center gap-2 px-3.5 pr-10 text-left',
+        'h-(--w-control-h) relative flex items-center gap-2 px-3.5 pr-10 text-left rtl:text-right rtl:pr-3.5 rtl:pl-10',
         placeholder && 'text-ink-subtle',
       )}
     >
       {children}
       <Icon
         name={icon}
-        className="text-ink-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+        className="text-ink-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rtl:right-auto rtl:left-3"
       />
     </button>
   );
@@ -192,6 +194,8 @@ export function DateField({
   const today = localToday();
   const [view, setView] = useState(() => monthOf(value || today));
   const weeks = useMemo(() => monthGrid(view), [view]);
+  const { t, language } = useT();
+  const weekdays = useMemo(() => getWeekdayLabels(language), [language]);
 
   useEffect(() => {
     if (open) setView(monthOf(value || localToday()));
@@ -236,7 +240,7 @@ export function DateField({
           placeholder={!value}
           onClick={() => setOpen((o) => !o)}
         >
-          {value ? formatMedium(value) : 'Select a date'}
+          {value ? formatMedium(value, language) : t('selectDate', 'Select a date')}
         </PickerTrigger>
         <input
           type="date"
@@ -252,18 +256,18 @@ export function DateField({
             <div className="mb-3 flex items-center gap-1">
               <IconButton
                 icon="back"
-                label="Previous month"
+                label={t('previousMonth', 'Previous month')}
                 variant="ghost"
                 tooltip={false}
                 onClick={() => setView((m) => addMonths(m, -1))}
                 className="size-9"
               />
               <p className="text-body text-ink flex-1 text-center font-medium">
-                {formatMonth(view)}
+                {formatMonth(view, language)}
               </p>
               <IconButton
                 icon="forward"
-                label="Next month"
+                label={t('nextMonth', 'Next month')}
                 variant="ghost"
                 tooltip={false}
                 onClick={() => setView((m) => addMonths(m, 1))}
@@ -271,7 +275,7 @@ export function DateField({
               />
             </div>
             <div className="mb-1 grid grid-cols-7">
-              {WEEKDAY_LABELS.map((w) => (
+              {weekdays.map((w) => (
                 <span key={w} className="text-caption text-ink-muted py-1 text-center font-medium">
                   {w.slice(0, 2)}
                 </span>
@@ -300,14 +304,14 @@ export function DateField({
                       isSel && 'bg-primary text-primary-fg hover:bg-primary/85',
                     )}
                   >
-                    {Number(iso.slice(8))}
+                    {formatDayNumber(iso, language)}
                   </button>
                 );
               })}
             </div>
             <div className="border-line mt-3 flex flex-wrap gap-1.5 border-t pt-3">
-              <QuickChip onClick={() => pick(today)}>Today</QuickChip>
-              <QuickChip onClick={() => pick(addDays(today, 1))}>Tomorrow</QuickChip>
+              <QuickChip onClick={() => pick(today)}>{t('today', 'Today')}</QuickChip>
+              <QuickChip onClick={() => pick(addDays(today, 1))}>{t('tomorrow', 'Tomorrow')}</QuickChip>
               {value ? (
                 <QuickChip
                   onClick={() => {
@@ -315,7 +319,7 @@ export function DateField({
                     setOpen(false);
                   }}
                 >
-                  Clear
+                  {t('clear', 'Clear')}
                 </QuickChip>
               ) : null}
             </div>
@@ -372,6 +376,7 @@ export function TimeField({
   const minuteRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [hour, minute] = parseClock(value);
+  const { t } = useT();
 
   useDismiss(open, () => setOpen(false), root);
 
@@ -405,7 +410,7 @@ export function TimeField({
           placeholder={!value}
           onClick={() => setOpen((o) => !o)}
         >
-          {value || 'Select a time'}
+          {value || t('selectTime', 'Select a time')}
         </PickerTrigger>
         <input
           type="time"
@@ -422,7 +427,7 @@ export function TimeField({
             <div className="grid grid-cols-2 gap-2">
               <TimeColumn
                 refEl={hourRef}
-                label="Hours"
+                label={t('hours', 'Hours')}
                 items={HOURS}
                 selected={hour}
                 dataKey="hour"
@@ -430,7 +435,7 @@ export function TimeField({
               />
               <TimeColumn
                 refEl={minuteRef}
-                label="Minutes"
+                label={t('minutes', 'Minutes')}
                 items={MINUTES}
                 selected={minute}
                 dataKey="minute"
@@ -456,7 +461,7 @@ export function TimeField({
                     setOpen(false);
                   }}
                 >
-                  Clear
+                  {t('clear', 'Clear')}
                 </QuickChip>
               ) : null}
             </div>
@@ -500,7 +505,9 @@ function TimeColumn({
               )}
             >
               {item}
-              {isSel ? <Icon name="check" size="sm" className="ml-1.5 size-3.5" /> : null}
+              {isSel ? (
+                <Icon name="check" size="sm" className="ml-1.5 size-3.5 rtl:ml-0 rtl:mr-1.5" />
+              ) : null}
             </button>
           );
         })}

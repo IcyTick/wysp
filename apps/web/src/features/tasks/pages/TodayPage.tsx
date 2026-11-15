@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { PageContainer, PageHeader, SplitLayout } from '@/layouts';
 import { formatShort } from '@/shared/lib/dates';
 import { Button, EmptyState, ErrorState, ListSkeleton } from '@/shared/ui';
+import { useT } from '@/shared/lib/i18n';
 import { BatchActionBar } from '../components/BatchActionBar';
 import { TaskDetailPanel } from '../components/TaskDetailPanel';
 import { TaskFilterBar } from '../components/TaskFilterBar';
@@ -20,6 +21,7 @@ export function TodayPage() {
   const today = useToday();
   const nav = useNavigate();
   const actions = useTaskActions();
+  const { t, language } = useT();
   const { taskId, open, close } = useOpenTask();
   const { filters, set, reset, isActive, query } = useTaskFilters({ sort: 'due', order: 'asc' });
 
@@ -28,12 +30,15 @@ export function TodayPage() {
   const dueToday = useTaskList({ ...base, due: 'today' });
   const pending = overdue.isPending || dueToday.isPending;
   const failed = overdue.isError || dueToday.isError;
-  const open_ = dueToday.items.filter((t) => !isDone(t));
-  const completed = dueToday.items.filter(isDone);
+  const open_ = useMemo(() => dueToday.items.filter((t) => !isDone(t)), [dueToday.items]);
+  const completed = useMemo(() => dueToday.items.filter(isDone), [dueToday.items]);
   const empty = !pending && !failed && overdue.items.length + dueToday.items.length === 0;
   const location = useLocation();
-  const addTask = () =>
-    nav(`/tasks/new?due=${today}&from=${encodeURIComponent(location.pathname + location.search)}`);
+  const currentFrom = useMemo(
+    () => encodeURIComponent(location.pathname + location.search),
+    [location.pathname, location.search],
+  );
+  const addTask = () => nav(`/tasks/new?due=${today}&from=${currentFrom}`);
 
   const allTasks = useMemo(
     () => [...overdue.items, ...dueToday.items],
@@ -60,11 +65,11 @@ export function TodayPage() {
   return (
     <PageContainer>
       <PageHeader
-        title="Today"
-        subtitle="Overdue and due today, with the details you need."
+        title={t('todayTitle', 'Today')}
+        subtitle={t('todaySubtitle', 'Overdue and due today, with the details you need.')}
         actions={
           <Button variant="primary" leadingIcon="add" onClick={addTask} data-testid="add-task">
-            Add task
+            {t('addTask', 'Add task')}
           </Button>
         }
       />
@@ -90,7 +95,7 @@ export function TodayPage() {
         <SplitLayout
           panelOpen={!!taskId}
           onClosePanel={close}
-          panelTitle="Task details"
+          panelTitle={t('taskDetails', 'Task details')}
           panel={taskId ? <TaskDetailPanel taskId={taskId} onClose={close} /> : null}
         >
           {pending ? (
@@ -105,41 +110,41 @@ export function TodayPage() {
           ) : empty ? (
             isActive ? (
               <EmptyState
-                title="Nothing matches those filters."
-                action={<Button onClick={reset}>Clear filters</Button>}
+                title={t('emptyFiltersTitle', 'Nothing matches those filters.')}
+                action={<Button onClick={reset}>{t('clearFilters', 'Clear filters')}</Button>}
               >
-                Try a different search or clear the filters to see today’s tasks.
+                {t('emptyFiltersMsg', 'Try a different search or clear the filters to see tasks.')}
               </EmptyState>
             ) : (
               <EmptyState
-                title="A little room to breathe."
+                title={t('emptyTodayTitle', 'A little room to breathe.')}
                 action={
                   <Button variant="primary" leadingIcon="add" onClick={addTask}>
-                    Add your first task
+                    {t('addFirstTask', 'Add your first task')}
                   </Button>
                 }
               >
-                No tasks due today. Capture a thought when it comes, and find its next step later.
+                {t('emptyTodayMsg', 'No tasks due today. Capture a thought when it comes, and find its next step later.')}
               </EmptyState>
             )
           ) : (
             <>
               {overdue.items.length ? (
-                <TaskSection testId="section-overdue" title="Overdue" count={overdue.total}>
+                <TaskSection testId="section-overdue" title={t('overdue', 'Overdue')} count={overdue.total}>
                   {overdue.items.map(row)}
                 </TaskSection>
               ) : null}
               {open_.length ? (
                 <TaskSection
                   testId="section-today"
-                  title={<>Due today · {formatShort(today)}</>}
+                  title={<>{t('dueToday', 'Due today')} · {formatShort(today, language)}</>}
                   count={open_.length}
                 >
                   {open_.map(row)}
                 </TaskSection>
               ) : null}
               {completed.length ? (
-                <TaskSection testId="section-completed" title="Completed" count={completed.length}>
+                <TaskSection testId="section-completed" title={t('completed', 'Completed')} count={completed.length}>
                   {completed.map(row)}
                 </TaskSection>
               ) : null}
@@ -151,7 +156,7 @@ export function TodayPage() {
                       if (dueToday.hasNextPage) void dueToday.fetchNextPage();
                     }}
                   >
-                    Show more
+                    {t('showMore', 'Show more')}
                   </Button>
                 </div>
               ) : null}

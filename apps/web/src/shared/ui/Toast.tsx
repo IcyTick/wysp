@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { cn } from '@/shared/lib/cn';
+import { useT } from '@/shared/lib/i18n';
 import { Icon, type IconName } from './icons';
 import { IconButton } from './IconButton';
 import { Kbd } from './Kbd';
@@ -84,11 +85,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [items, dismiss]);
 
+  const { t: translate } = useT();
   const value = useMemo(() => ({ show, dismiss }), [show, dismiss]);
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="pointer-events-none fixed inset-x-4 bottom-20 z-[60] flex flex-col gap-3 md:inset-x-auto md:bottom-6 md:left-[calc(var(--w-sidebar-w-collapsed)+1.5rem)] md:w-[26rem] lg:left-[calc(var(--w-sidebar-w)+2.75rem)]">
+      <div className="pointer-events-none fixed inset-x-4 bottom-20 z-[60] flex flex-col gap-3 md:inset-x-auto md:bottom-6 md:left-[calc(var(--w-sidebar-w-collapsed)+1.5rem)] md:w-[26rem] lg:left-[calc(var(--w-sidebar-w)+2.75rem)] rtl:md:left-auto rtl:md:right-[calc(var(--w-sidebar-w-collapsed)+1.5rem)] rtl:lg:left-auto rtl:lg:right-[calc(var(--w-sidebar-w)+2.75rem)]">
         {items.map((t) => (
           <div
             key={t.id}
@@ -123,10 +125,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             ) : null}
             <IconButton
               icon="close"
-              label="Dismiss"
+              label={translate('close', 'Dismiss')}
               variant="ghost"
               tooltip={false}
-              className="-my-1 -mr-1 size-8"
+              className="-my-1 -mr-1 size-8 rtl:-mr-0 rtl:-ml-1"
               onClick={() => dismiss(t.id)}
             />
           </div>

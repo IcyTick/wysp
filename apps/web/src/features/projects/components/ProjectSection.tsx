@@ -4,6 +4,7 @@ import { Badge, Button } from '@/shared/ui';
 import { TaskRow } from '@/features/tasks/components/TaskRow';
 import type { useTaskActions } from '@/features/tasks/hooks/useTaskActions';
 import { cn } from '@/shared/lib/cn';
+import { useT } from '@/shared/lib/i18n';
 import { swatchBg } from '../lib/colors';
 
 /**
@@ -25,6 +26,7 @@ export function ProjectSection({
   onOpenTask: (id: string) => void;
   onEdit: () => void;
 }) {
+  const { lang } = useT();
   const more = project.openTaskCount - project.previewTasks.length;
   return (
     <section
@@ -49,20 +51,24 @@ export function ProjectSection({
             >
               {project.name}
             </Link>
-            {project.status === 'ARCHIVED' ? <Badge icon="folder">Archived</Badge> : null}
+            {project.status === 'ARCHIVED' ? (
+              <Badge icon="folder">{lang === 'fa' ? 'آرشیو شده' : 'Archived'}</Badge>
+            ) : null}
           </h2>
           {project.description ? (
             <p className="text-body text-ink-muted mt-1.5 break-words">{project.description}</p>
           ) : null}
           {project.taskCount ? (
             <p className="text-caption text-ink-subtle mt-1.5">
-              {project.doneCount} of {project.taskCount} tasks complete
+              {lang === 'fa'
+                ? `${project.doneCount} از ${project.taskCount} وظیفه انجام شده`
+                : `${project.doneCount} of ${project.taskCount} tasks complete`}
             </p>
           ) : null}
         </div>
         {canEdit ? (
           <Button className="shrink-0" onClick={onEdit} data-testid="project-edit">
-            Edit project
+            {lang === 'fa' ? 'ویرایش پروژه' : 'Edit project'}
           </Button>
         ) : null}
       </div>
@@ -81,17 +87,25 @@ export function ProjectSection({
         </ul>
       ) : project.taskCount === 0 ? (
         <p className="text-body text-ink-muted mt-3">
-          No tasks yet. Add the first task from Project Details.
+          {lang === 'fa'
+            ? 'هنوز وظیفه‌ای وجود ندارد. اولین وظیفه را از جزئیات پروژه اضافه کنید.'
+            : 'No tasks yet. Add the first task from Project Details.'}
         </p>
       ) : (
-        <p className="text-body text-ink-muted mt-3">Nothing open. Every task here is complete.</p>
+        <p className="text-body text-ink-muted mt-3">
+          {lang === 'fa'
+            ? 'وظیفه‌ای باز نیست. تمام وظایف انجام شده‌اند.'
+            : 'Nothing open. Every task here is complete.'}
+        </p>
       )}
       {more > 0 ? (
         <Link
           to={`/projects/${project.id}`}
           className="text-meta text-link rounded-chip mt-3 inline-block font-medium hover:underline"
         >
-          View all {project.openTaskCount} open tasks
+          {lang === 'fa'
+            ? `مشاهده همه ${project.openTaskCount} وظیفه باز`
+            : `View all ${project.openTaskCount} open tasks`}
         </Link>
       ) : null}
     </section>

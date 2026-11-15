@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TaskDto } from '@wysp/shared';
 import { cn } from '@/shared/lib/cn';
-import { addDays, formatLong, monthGrid, WEEKDAY_LABELS } from '@/shared/lib/dates';
+import { addDays, formatDayNumber, formatLong, monthGrid, getWeekdayLabels, toPersianDigits } from '@/shared/lib/dates';
 import { Icon } from '@/shared/ui';
+import { useT } from '@/shared/lib/i18n';
 import { PRIORITY_BG, isDone, isOverdue, projectTone } from '../lib/display';
 
 interface Props {
@@ -14,8 +15,6 @@ interface Props {
   selectedTaskId?: string | null;
   onSelectTask?: (task: TaskDto) => void;
 }
-
-const weekdays = WEEKDAY_LABELS;
 
 interface WeekTaskSlot {
   task: TaskDto;
@@ -31,6 +30,56 @@ const PRIORITY_RANK: Record<string, number> = {
   MEDIUM: 1,
   LOW: 2,
 };
+
+function getSegmentClasses(
+  isMultiDay: boolean,
+  isStart: boolean,
+  isEnd: boolean,
+  colIndex: number,
+  isRtl: boolean,
+): string {
+  if (!isMultiDay || (isStart && isEnd)) {
+    return 'rounded-[6px] mx-1 md:mx-1.5 border border-current/25';
+  }
+
+  if (isRtl) {
+    // In RTL, column 0 is on the right, column 6 is on the left.
+    // Tasks flow from right (earlier day) to left (later day).
+    if (isStart && !isEnd) {
+      return cn(
+        'rounded-r-[6px] rounded-l-none mr-1 md:mr-1.5 border-r border-y border-l-0 border-current/25',
+        colIndex < 6 ? 'ml-0 -ml-[1px]' : 'ml-0',
+      );
+    }
+    if (!isStart && !isEnd) {
+      return cn(
+        'rounded-none mr-0 border-x-0 border-y border-current/25',
+        colIndex < 6 ? 'ml-0 -ml-[1px]' : 'ml-0',
+      );
+    }
+    if (!isStart && isEnd) {
+      return 'rounded-l-[6px] rounded-r-none mr-0 ml-1 md:ml-1.5 border-l border-y border-r-0 border-current/25';
+    }
+  } else {
+    // In LTR, column 0 is on the left, column 6 is on the right.
+    if (isStart && !isEnd) {
+      return cn(
+        'rounded-l-[6px] rounded-r-none ml-1 md:ml-1.5 border-l border-y border-r-0 border-current/25',
+        colIndex < 6 ? 'mr-0 -mr-[1px]' : 'mr-0',
+      );
+    }
+    if (!isStart && !isEnd) {
+      return cn(
+        'rounded-none ml-0 border-x-0 border-y border-current/25',
+        colIndex < 6 ? 'mr-0 -mr-[1px]' : 'mr-0',
+      );
+    }
+    if (!isStart && isEnd) {
+      return 'rounded-r-[6px] rounded-l-none ml-0 mr-1 md:mr-1.5 border-r border-y border-l-0 border-current/25';
+    }
+  }
+  return '';
+}
 
 function allocateWeekSlots(week: string[], tasks: TaskDto[]): (WeekTaskSlot | null)[][] {
   const wStart = week[0]!;
@@ -181,6 +230,8 @@ export function CalendarGrid({
   selectedTaskId,
   onSelectTask,
 }: Props) {
+  const { language, isRtl } = useT();
+  const weekdays = useMemo(() => getWeekdayLabels(language), [language]);
   const [hoveredTaskId, setHoveredTaskId] = useState<string | null>(null);
   const hoverTimeoutRef = useRef<number | null>(null);
 
@@ -212,21 +263,30 @@ export function CalendarGrid({
   const weeks = useMemo(() => monthGrid(month), [month]);
   const byDay = useMemo(() => {
     const m = new Map<string, TaskDto[]>();
+    const pushTask = (d: string, t: TaskDto) => {
+      let arr = m.get(d);
+      if (!arr) {
+        arr = [];
+        m.set(d, arr);
+      }
+      arr.push(t);
+    };
+
     for (const t of tasks) {
       if (t.startDate && t.dueDate) {
         let cur = t.startDate;
         if (cur <= t.dueDate) {
           while (cur <= t.dueDate) {
-            m.set(cur, [...(m.get(cur) ?? []), t]);
+            pushTask(cur, t);
             cur = addDays(cur, 1);
           }
         } else {
-          m.set(t.startDate, [...(m.get(t.startDate) ?? []), t]);
+          pushTask(t.startDate, t);
         }
       } else if (t.startDate) {
-        m.set(t.startDate, [...(m.get(t.startDate) ?? []), t]);
+        pushTask(t.startDate, t);
       } else if (t.dueDate) {
-        m.set(t.dueDate, [...(m.get(t.dueDate) ?? []), t]);
+        pushTask(t.dueDate, t);
       }
     }
     return m;
@@ -269,7 +329,6 @@ export function CalendarGrid({
                 const allDone = list.length > 0 && open.length === 0;
                 const isToday = iso === today;
                 const isSel = iso === selected;
-                const day = Number(iso.slice(8));
 
                 // Compute slots for column i
                 const daySlots = tracks.map((track) => track[i] ?? null);
@@ -300,7 +359,7 @@ export function CalendarGrid({
                     key={iso}
                     className={cn(
                       'border-line relative p-0 align-top',
-                      i < 6 && 'border-r',
+                      i < 6 && (isRtl ? 'border-l' : 'border-r'),
                       'border-b',
                     )}
                   >
@@ -309,11 +368,11 @@ export function CalendarGrid({
                       type="button"
                       onClick={() => onSelect(iso)}
                       aria-pressed={isSel}
-                      aria-label={`${formatLong(iso)}${isToday ? ', today' : ''}, ${list.length} task${list.length === 1 ? '' : 's'}${overdue ? ', has overdue' : ''}`}
+                      aria-label={`${formatLong(iso, language)}${isToday ? (isRtl ? '، امروز' : ', today') : ''}, ${language === 'fa' ? `${toPersianDigits(list.length)} وظیفه` : `${list.length} task${list.length === 1 ? '' : 's'}`}${overdue ? (isRtl ? '، دارای وظیفه گذشته از موعد' : ', has overdue') : ''}`}
                       data-date={iso}
                       data-testid="calendar-day"
                       className={cn(
-                        'absolute inset-0 size-full text-left transition-colors',
+                        'absolute inset-0 size-full text-left rtl:text-right transition-colors',
                         inMonth
                           ? 'bg-surface hover:bg-surface-raised'
                           : 'bg-bg text-ink-subtle hover:bg-surface',
@@ -322,7 +381,7 @@ export function CalendarGrid({
                     />
 
                     {/* Foreground content: pointer-events-none so empty space clicks/hovers the underlying button */}
-                    <div className="pointer-events-none relative flex w-full flex-col items-stretch gap-1 p-1.5 text-left max-md:h-14 max-md:items-center md:min-h-28 md:p-2">
+                    <div className="pointer-events-none relative flex w-full flex-col items-stretch gap-1 p-1.5 text-left rtl:text-right max-md:h-14 max-md:items-center md:min-h-28 md:p-2">
                       <span className="flex items-center gap-1.5">
                         <span
                           className={cn(
@@ -334,10 +393,12 @@ export function CalendarGrid({
                                 : 'text-ink-subtle',
                           )}
                         >
-                          {day}
+                          {formatDayNumber(iso, language)}
                         </span>
                         {isToday ? (
-                          <span className="text-caption text-link max-md:hidden">Today</span>
+                          <span className="text-caption text-link max-md:hidden">
+                            {isRtl ? 'امروز' : 'Today'}
+                          </span>
                         ) : null}
                       </span>
 
@@ -378,30 +439,12 @@ export function CalendarGrid({
                           const taskOverdue = isOverdue(t, today);
                           const taskDone = isDone(t);
 
-                          const segmentClasses = cn(
-                            !isMultiDay && 'rounded-[6px] mx-1 md:mx-1.5 border border-current/25',
-                            isMultiDay &&
-                              isStart &&
-                              isEnd &&
-                              'rounded-[6px] mx-1 md:mx-1.5 border border-current/25',
-                            isMultiDay &&
-                              isStart &&
-                              !isEnd &&
-                              cn(
-                                'rounded-l-[6px] rounded-r-none ml-1 md:ml-1.5 border-l border-y border-r-0 border-current/25',
-                                i < 6 ? 'mr-0 -mr-[1px]' : 'mr-0',
-                              ),
-                            isMultiDay &&
-                              !isStart &&
-                              !isEnd &&
-                              cn(
-                                'rounded-none ml-0 border-x-0 border-y border-current/25',
-                                i < 6 ? 'mr-0 -mr-[1px]' : 'mr-0',
-                              ),
-                            isMultiDay &&
-                              !isStart &&
-                              isEnd &&
-                              'rounded-r-[6px] rounded-l-none ml-0 mr-1 md:mr-1.5 border-r border-y border-l-0 border-current/25',
+                          const segmentClasses = getSegmentClasses(
+                            isMultiDay,
+                            isStart,
+                            isEnd,
+                            i,
+                            isRtl,
                           );
 
                           // Priority stacking: Track 0 is highest, Track 1 middle, Track 2 bottom.
@@ -442,14 +485,16 @@ export function CalendarGrid({
                                 // Active / Hover / Selected states:
                                 isActive && [
                                   '!z-50 -translate-y-1 shadow-md',
-                                  !isMultiDay && 'translate-x-1.5',
+                                  !isMultiDay && (isRtl ? '-translate-x-1.5' : 'translate-x-1.5'),
                                   isMultiDay && 'border-current/50',
                                 ],
                                 isTaskSelected &&
                                   'ring-focus border-focus/80 font-semibold shadow-lg ring-2',
                                 !isActive && [
                                   !isMultiDay &&
-                                    'hover:ring-focus/40 hover:!z-50 hover:-translate-y-1 hover:translate-x-1.5 hover:shadow-md hover:ring-1',
+                                    (isRtl
+                                      ? 'hover:ring-focus/40 hover:!z-50 hover:-translate-y-1 hover:-translate-x-1.5 hover:shadow-md hover:ring-1'
+                                      : 'hover:ring-focus/40 hover:!z-50 hover:-translate-y-1 hover:translate-x-1.5 hover:shadow-md hover:ring-1'),
                                   isMultiDay &&
                                     'hover:border-current/50 hover:!z-50 hover:-translate-y-1 hover:shadow-md',
                                 ],
@@ -460,7 +505,10 @@ export function CalendarGrid({
                             >
                               {isFirstDayInWeek ? (
                                 <span
-                                  className="pointer-events-none relative flex min-w-0 items-center gap-1"
+                                  className={cn(
+                                    'pointer-events-none relative flex min-w-0 items-center gap-1',
+                                    spanInWeek > 1 && 'shrink-0',
+                                  )}
                                   style={
                                     spanInWeek > 1
                                       ? {
@@ -493,7 +541,7 @@ export function CalendarGrid({
                             key="overflow"
                             className="text-caption text-ink-muted pointer-events-none truncate px-2 py-0.5 font-medium"
                           >
-                            +{hiddenCount} more
+                            +{isRtl ? `${toPersianDigits(hiddenCount)} بیشتر` : `${hiddenCount} more`}
                           </span>
                         ) : null}
                       </span>

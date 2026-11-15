@@ -1,6 +1,7 @@
 import { PROJECT_COLOR, type ProjectColor } from '@wysp/shared';
 import { cn } from '@/shared/lib/cn';
 import { Icon } from '@/shared/ui';
+import { useT } from '@/shared/lib/i18n';
 import { PROJECT_COLOR_MAP, findClosestProjectColor, swatchBg } from '../lib/colors';
 
 /**
@@ -10,24 +11,26 @@ import { PROJECT_COLOR_MAP, findClosestProjectColor, swatchBg } from '../lib/col
 export function ColorSwatchPicker({
   value,
   onChange,
-  label = 'Project color',
+  label,
 }: {
   value: ProjectColor;
   onChange: (c: ProjectColor) => void;
   label?: string;
 }) {
+  const { lang } = useT();
+  const displayLabel = label ?? (lang === 'fa' ? 'رنگ پروژه' : 'Project color');
   const currentMeta = PROJECT_COLOR_MAP[value] ?? PROJECT_COLOR_MAP.LAVENDER;
 
   return (
     <fieldset className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
-        <legend className="text-meta text-ink-muted font-medium">{label}</legend>
+        <legend className="text-meta text-ink-muted font-medium">{displayLabel}</legend>
         <span className="text-caption text-ink-subtle font-mono text-[11px]">
           {currentMeta.label} ({currentMeta.hex})
         </span>
       </div>
 
-      <div role="radiogroup" aria-label={label} className="flex flex-wrap items-center gap-2.5">
+      <div role="radiogroup" aria-label={displayLabel} className="flex flex-wrap items-center gap-2.5">
         {PROJECT_COLOR.map((c) => {
           const meta = PROJECT_COLOR_MAP[c];
           const isSelected = value === c;
@@ -83,7 +86,9 @@ export function ColorSwatchPicker({
       </div>
 
       <p className="text-caption text-ink-subtle">
-        {currentMeta.label} marks this project in lists, calendar chips, and on tasks.
+        {lang === 'fa'
+          ? `رنگ انتخابی، این پروژه را در لیست‌ها، تقویم و وظایف متمایز می‌کند.`
+          : `${currentMeta.label} marks this project in lists, calendar chips, and on tasks.`}
       </p>
     </fieldset>
   );

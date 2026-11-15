@@ -1,0 +1,131 @@
+/* IRANSans Web Font Definitions & System Fallbacks */
+@font-face {
+  font-family: 'iransans-web';
+  font-style: normal;
+  font-weight: 100;
+  src:
+    local('IRANSansWeb_UltraLight'),
+    local('IRANSansWeb-UltraLight'),
+    local('IRANSans-UltraLight'),
+    local('IRANSans');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'iransans-web';
+  font-style: normal;
+  font-weight: 300;
+  src:
+    local('IRANSansWeb_Light'),
+    local('IRANSansWeb-Light'),
+    local('IRANSans-Light'),
+    local('IRANSans');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'iransans-web';
+  font-style: normal;
+  font-weight: 400;
+  src:
+    local('IRANSansWeb'),
+    local('iransans-web'),
+    local('IRANSans-Web'),
+    local('IRANSans'),
+    local('IRANSansWeb(FaNum)');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'iransans-web';
+  font-style: normal;
+  font-weight: 500;
+  src:
+    local('IRANSansWeb_Medium'),
+    local('IRANSansWeb-Medium'),
+    local('IRANSans-Medium'),
+    local('IRANSans Medium');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'iransans-web';
+  font-style: normal;
+  font-weight: 600;
+  src:
+    local('IRANSansWeb_Medium'),
+    local('IRANSansWeb-Medium'),
+    local('IRANSans-Medium'),
+    local('IRANSans Bold');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'iransans-web';
+  font-style: normal;
+  font-weight: 700;
+  src:
+    local('IRANSansWeb_Bold'),
+    local('IRANSansWeb-Bold'),
+    local('IRANSans-Bold'),
+    local('IRANSans Bold');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'iransans-web';
+  font-style: normal;
+  font-weight: 900;
+  src:
+    local('IRANSansWeb_Black'),
+    local('IRANSansWeb-Black'),
+    local('IRANSans-Black');
+  font-display: swap;
+}
+
+/* Also define aliases for IRANSans and IRANSansWeb */
+@font-face {
+  font-family: 'IRANSansWeb';
+  font-style: normal;
+  font-weight: 400;
+  src:
+    local('IRANSansWeb'),
+    local('iransans-web'),
+    local('IRANSans-Web'),
+    local('IRANSans');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IRANSansWeb';
+  font-style: normal;
+  font-weight: 700;
+  src:
+    local('IRANSansWeb_Bold'),
+    local('IRANSansWeb-Bold'),
+    local('IRANSans-Bold');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IRANSans';
+  font-style: normal;
+  font-weight: 400;
+  src:
+    local('IRANSansWeb'),
+    local('iransans-web'),
+    local('IRANSans-Web'),
+    local('IRANSans');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IRANSans';
+  font-style: normal;
+  font-weight: 700;
+  src:
+    local('IRANSansWeb_Bold'),
+    local('IRANSansWeb-Bold'),
+    local('IRANSans-Bold');
+  font-display: swap;
+}

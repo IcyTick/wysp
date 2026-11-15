@@ -2,8 +2,8 @@ import { useState } from 'react';
 import type { GroupDetailDto, GroupMemberDto, GroupRole, InvitationDto } from '@wysp/shared';
 import { GROUP_LIMITS } from '@wysp/shared';
 import { ApiError } from '@/shared/api/client';
-import { ROLE_LABEL } from '../lib/roles';
 import { formatMedium } from '@/shared/lib/dates';
+import { useT } from '@/shared/lib/i18n';
 import {
   Avatar,
   Badge,
@@ -29,7 +29,16 @@ export function MemberRow({
   onChangeRole: (role: GroupRole) => void;
   onRemove: () => void;
 }) {
+  const { lang } = useT();
   const me = member.userId === meId;
+  const roleText =
+    member.role === 'ADMIN'
+      ? lang === 'fa'
+        ? 'مدیر'
+        : 'Admin'
+      : lang === 'fa'
+        ? 'عضو'
+        : 'Member';
   return (
     <li
       className="bg-surface border-line rounded-card flex items-center gap-3 border p-3"
@@ -40,11 +49,19 @@ export function MemberRow({
       <div className="min-w-0 flex-1">
         <p className="text-body text-ink truncate font-medium">
           {member.name}
-          {me ? <span className="text-ink-muted font-normal"> · You</span> : null}
+          {me ? (
+            <span className="text-ink-muted font-normal">
+              {lang === 'fa' ? ' · شما' : ' · You'}
+            </span>
+          ) : null}
         </p>
         <p className="text-caption text-ink-muted truncate" data-testid="member-role">
-          {ROLE_LABEL[member.role]}
-          {member.openAssignedCount ? ` · ${member.openAssignedCount} open` : ''}
+          {roleText}
+          {member.openAssignedCount
+            ? lang === 'fa'
+              ? ` · ${member.openAssignedCount} باز`
+              : ` · ${member.openAssignedCount} open`
+            : ''}
           {member.email && canManage && !me ? ` · ${member.email}` : ''}
         </p>
       </div>
@@ -53,7 +70,9 @@ export function MemberRow({
           trigger={
             <IconButton
               icon="more"
-              label={`Manage ${member.name}`}
+              label={
+                lang === 'fa' ? `مدیریت ${member.name}` : `Manage ${member.name}`
+              }
               variant="ghost"
               tooltip={false}
               className="size-9"
@@ -62,13 +81,20 @@ export function MemberRow({
           items={[
             {
               key: 'role',
-              label: member.role === 'ADMIN' ? 'Make member' : 'Make admin',
+              label:
+                member.role === 'ADMIN'
+                  ? lang === 'fa'
+                    ? 'تبدیل به عضو'
+                    : 'Make member'
+                  : lang === 'fa'
+                    ? 'تبدیل به مدیر'
+                    : 'Make admin',
               icon: 'groups',
               onSelect: () => onChangeRole(member.role === 'ADMIN' ? 'MEMBER' : 'ADMIN'),
             },
             {
               key: 'remove',
-              label: 'Remove from group…',
+              label: lang === 'fa' ? 'حذف از گروه…' : 'Remove from group…',
               icon: 'delete',
               destructive: true,
               onSelect: onRemove,
@@ -87,6 +113,15 @@ export function InvitationRow({
   invitation: InvitationDto;
   onRevoke?: () => void;
 }) {
+  const { lang } = useT();
+  const roleText =
+    invitation.role === 'ADMIN'
+      ? lang === 'fa'
+        ? 'مدیر'
+        : 'Admin'
+      : lang === 'fa'
+        ? 'عضو'
+        : 'Member';
   return (
     <li
       className="bg-surface border-line rounded-card flex items-center gap-3 border p-3"
@@ -101,14 +136,21 @@ export function InvitationRow({
       <div className="min-w-0 flex-1">
         <p className="text-body text-ink truncate font-medium">{invitation.email}</p>
         <p className="text-caption text-ink-muted">
-          {ROLE_LABEL[invitation.role]} · invited {formatMedium(invitation.createdAt.slice(0, 10))}
+          {roleText} ·{' '}
+          {lang === 'fa'
+            ? `دعوت شده در ${formatMedium(invitation.createdAt.slice(0, 10), lang)}`
+            : `invited ${formatMedium(invitation.createdAt.slice(0, 10))}`}
         </p>
       </div>
-      <Badge variant="amber">Pending</Badge>
+      <Badge variant="amber">{lang === 'fa' ? 'در انتظار' : 'Pending'}</Badge>
       {onRevoke ? (
         <IconButton
           icon="close"
-          label={`Cancel invitation for ${invitation.email}`}
+          label={
+            lang === 'fa'
+              ? `لغو دعوت برای ${invitation.email}`
+              : `Cancel invitation for ${invitation.email}`
+          }
           variant="ghost"
           tooltip={false}
           className="size-9"
@@ -141,6 +183,7 @@ export function ConfirmDialog({
   error?: string;
   testId?: string;
 }) {
+  const { t } = useT();
   return (
     <Dialog
       open={open}
@@ -152,7 +195,7 @@ export function ConfirmDialog({
       actions={
         <>
           <Button autoFocus onClick={onClose}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             variant="danger"
@@ -183,18 +226,23 @@ export function EditGroupDialog({
   saving: boolean;
   error: unknown;
 }) {
+  const { t, lang } = useT();
   const [name, setName] = useState(group.name);
   const [description, setDescription] = useState(group.description ?? '');
   const api = error instanceof ApiError ? error : null;
-  const nameError = !name.trim() ? 'Enter a group name.' : (api?.fieldMessage('name') ?? undefined);
+  const nameError = !name.trim()
+    ? lang === 'fa'
+      ? 'نام گروه را وارد کنید.'
+      : 'Enter a group name.'
+    : (api?.fieldMessage('name') ?? undefined);
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title="Edit group"
+      title={lang === 'fa' ? 'ویرایش گروه' : 'Edit group'}
       actions={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t('common.cancel')}</Button>
           <Button
             variant="primary"
             loading={saving}
@@ -202,14 +250,14 @@ export function EditGroupDialog({
             onClick={() => onSave({ name: name.trim(), description: description.trim() || null })}
             data-testid="save-group"
           >
-            Save changes
+            {lang === 'fa' ? 'ذخیره تغییرات' : 'Save changes'}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
         <TextField
-          label="Group name"
+          label={lang === 'fa' ? 'نام گروه' : 'Group name'}
           required
           value={name}
           maxLength={GROUP_LIMITS.nameMax}
@@ -217,7 +265,7 @@ export function EditGroupDialog({
           error={nameError}
         />
         <TextArea
-          label="Description"
+          label={lang === 'fa' ? 'توضیحات' : 'Description'}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           error={api?.fieldMessage('description')}

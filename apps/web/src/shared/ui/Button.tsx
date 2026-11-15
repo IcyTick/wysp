@@ -45,6 +45,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
+      data-add-button={leadingIcon === 'add' || trailingIcon === 'add' ? 'true' : undefined}
       className={cn(
         'rounded-control text-body h-(--w-control-h) inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap px-4 transition-colors disabled:cursor-not-allowed',
         variants[variant],

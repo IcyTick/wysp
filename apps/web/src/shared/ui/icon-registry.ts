@@ -21,9 +21,13 @@ import {
   Layers,
   ListChecks,
   LoaderCircle,
+  Lock,
   Moon,
   Monitor,
   PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pen,
   Pencil,
   Plus,
   RotateCcw,
@@ -40,7 +44,9 @@ import {
   X,
   Calendar,
   Clock,
+  Globe,
   KeyRound,
+  Languages,
   LogOut,
 } from 'lucide-react';
 
@@ -78,6 +84,7 @@ export const icons = {
   folder: Folder,
   folderOpen: FolderOpen,
   edit: Pencil,
+  pen: Pen,
   delete: Trash2,
   tag: Hash,
   eye: Eye,
@@ -94,16 +101,21 @@ export const icons = {
   system: Monitor,
   sparkles: Sparkles,
   panel: PanelLeft,
+  panelOpen: PanelLeftOpen,
+  panelClose: PanelLeftClose,
   device: Smartphone,
   key: KeyRound,
   invite: UserPlus,
   logout: LogOut,
+  globe: Globe,
+  languages: Languages,
   spinner: LoaderCircle,
+  lock: Lock,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;
 
-/** Sizing system: 16 (inline/meta) · 20 (nav, rows, buttons) · 24 (dialogs, empty states). */
-export const iconSizes = { sm: 16, md: 20, lg: 24 } as const;
+/** Sizing system: 12 (badges/chips) · 16 (inline/meta) · 20 (nav, rows, buttons) · 24 (dialogs, empty states). */
+export const iconSizes = { xs: 12, sm: 16, md: 20, lg: 24 } as const;
 export type IconSize = keyof typeof iconSizes;
 export const ICON_STROKE = 1.5;

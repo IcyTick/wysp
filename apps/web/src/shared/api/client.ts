@@ -1,24 +1,10 @@
-import type { ApiErrorBody, ApiErrorDetail, ErrorCode } from '@wysp/shared';
+import type { ApiErrorBody } from '@wysp/shared';
+import { ApiError } from './errors';
+import { handleGuestRequest, isGuestHandledPath, isGuestMode } from '@/features/auth/lib/guest-storage';
+
+export { ApiError };
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
-
-/** Any non-2xx response. `code` and `details` mirror the API's ApiErrorBody, so UI can branch on codes. */
-export class ApiError extends Error {
-  constructor(
-    public readonly status: number,
-    public readonly code: ErrorCode | 'NETWORK',
-    message: string,
-    public readonly details: ApiErrorDetail[] = [],
-    public readonly requestId?: string,
-  ) {
-    super(message);
-  }
-
-  /** First message for a form field, e.g. `err.fieldMessage('email')`. */
-  fieldMessage(field: string): string | undefined {
-    return this.details.find((d) => d.field === field)?.messages[0];
-  }
-}
 
 type Params = Record<string, string | number | boolean | string[] | undefined>;
 
@@ -36,6 +22,10 @@ export async function api<T = void>(
   path: string,
   init: RequestInit & { json?: unknown } = {},
 ): Promise<T> {
+  if (isGuestMode() && isGuestHandledPath(path, init)) {
+    return handleGuestRequest<T>(path, init);
+  }
+
   const { json, headers, ...rest } = init;
   let res: Response;
   try {

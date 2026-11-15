@@ -13,12 +13,13 @@ import {
 } from '@/shared/ui';
 import { ApiError } from '@/shared/api/client';
 import { useTaskAccess } from '@/features/groups/hooks/useWorkspaceRole';
+import { useT } from '@/shared/lib/i18n';
 import { useTask } from '../hooks/queries';
 import { useTaskActions } from '../hooks/useTaskActions';
 import {
   PRIORITY_COLOR,
-  PRIORITY_LABEL,
-  TASK_STATUS_LABEL,
+  getPriorityLabel,
+  getStatusLabel,
   isDone,
   projectTone,
 } from '../lib/display';
@@ -29,6 +30,7 @@ import { SubtaskList } from './SubtaskList';
 export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: () => void }) {
   const { data: task, isPending, isError, error, refetch } = useTask(taskId);
   const actions = useTaskActions();
+  const { t, language } = useT();
   const [confirm, setConfirm] = useState(false);
   const access = useTaskAccess({ groupId: task?.groupId, assigneeId: task?.assigneeId });
 
@@ -54,8 +56,8 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
     const gone = error instanceof ApiError && error.status === 404;
     return (
       <ErrorState
-        title={gone ? 'This task is gone.' : 'Couldn’t load this task.'}
-        message={gone ? 'It may have been deleted.' : undefined}
+        title={gone ? t('taskGone', 'This task is gone.') : t('couldNotLoadTask', 'Couldn’t load this task.')}
+        message={gone ? t('taskGoneMsg', 'It may have been deleted.') : undefined}
         onRetry={gone ? onClose : () => void refetch()}
       />
     );
@@ -69,10 +71,10 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
       className="in-[dialog]:border-0 in-[dialog]:bg-transparent in-[dialog]:p-0 flex flex-col gap-5"
     >
       <div className="in-[dialog]:hidden flex items-center justify-between">
-        <p className="text-caption text-link uppercase tracking-[0.04em]">Task details</p>
+        <p className="text-caption text-link uppercase tracking-[0.04em]">{t('taskDetails', 'Task details')}</p>
         <IconButton
           icon="close"
-          label="Close details"
+          label={t('closeDetails', 'Close details')}
           variant="ghost"
           tooltip={false}
           className="-mr-2 size-9 max-xl:hidden"
@@ -89,25 +91,25 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
       ) : null}
 
       <dl className="text-body divide-line border-line divide-y border-y">
-        <Row label="Project">
+        <Row label={t('project', 'Project')}>
           <span className={task.project ? projectTone[task.project.color] : 'text-ink-muted'}>
-            {task.project ? `• ${task.project.name}` : 'Inbox'}
-            {task.project?.status === 'ARCHIVED' ? ' (archived)' : ''}
+            {task.project ? `• ${task.project.name}` : t('inbox', 'Inbox')}
+            {task.project?.status === 'ARCHIVED' ? (language === 'fa' ? ' (بایگانی‌شده)' : ' (archived)') : ''}
           </span>
         </Row>
         {task.startDate ? (
-          <Row label="Start">
-            {`${formatMedium(task.startDate)}${task.startTime ? ` · ${task.startTime}` : ''}`}
+          <Row label={t('start', 'Start')}>
+            {`${formatMedium(task.startDate, language)}${task.startTime ? ` · ${task.startTime}` : ''}`}
           </Row>
         ) : null}
-        <Row label="Due">
+        <Row label={t('due', 'Due')}>
           {task.dueDate ? (
-            `${formatMedium(task.dueDate)}${task.dueTime ? ` · ${task.dueTime}` : ''}`
+            `${formatMedium(task.dueDate, language)}${task.dueTime ? ` · ${task.dueTime}` : ''}`
           ) : (
-            <span className="text-ink-muted">No date</span>
+            <span className="text-ink-muted">{t('noDate', 'No date')}</span>
           )}
         </Row>
-        <Row label="Status">
+        <Row label={t('status', 'Status')}>
           {access.canChangeStatus ? (
             <SegmentedControl
               compact
@@ -116,13 +118,13 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
               onChange={(s: TaskStatus) =>
                 s === 'DONE' && !done ? actions.toggleDone(task) : actions.setStatus(task, s)
               }
-              options={TASK_STATUS.map((s) => ({ value: s, label: TASK_STATUS_LABEL[s] }))}
+              options={TASK_STATUS.map((s) => ({ value: s, label: getStatusLabel(s, language) }))}
             />
           ) : (
-            <span>{TASK_STATUS_LABEL[task.status]}</span>
+            <span>{getStatusLabel(task.status, language)}</span>
           )}
         </Row>
-        <Row label="Priority">
+        <Row label={t('priority', 'Priority')}>
           {access.canEdit ? (
             <SegmentedControl
               compact
@@ -131,14 +133,14 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
               onChange={(p: Priority) => actions.setPriority(task, p)}
               options={PRIORITY.map((p) => ({
                 value: p,
-                label: PRIORITY_LABEL[p],
+                label: getPriorityLabel(p, language),
               }))}
             />
           ) : (
-            <span className={PRIORITY_COLOR[task.priority]}>{PRIORITY_LABEL[task.priority]}</span>
+            <span className={PRIORITY_COLOR[task.priority]}>{getPriorityLabel(task.priority, language)}</span>
           )}
         </Row>
-        {task.category ? <Row label="Category">{task.category}</Row> : null}
+        {task.category ? <Row label={t('category', 'Category')}>{task.category}</Row> : null}
       </dl>
 
       {task.tags.length ? (
@@ -156,17 +158,21 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
       {access.canEdit ? (
         <div className="flex gap-3">
           <Button className="flex-1" leadingIcon="edit" onClick={() => actions.edit(task)}>
-            Edit task
+            {t('editTask', 'Edit task')}
           </Button>
           <Button variant="danger" leadingIcon="delete" onClick={() => setConfirm(true)}>
-            Delete
+            {t('delete', 'Delete')}
           </Button>
         </div>
       ) : (
         <p className="text-meta text-ink-muted">
           {access.canChangeStatus
-            ? 'You can update the status and tick small steps on tasks assigned to you.'
-            : 'Only the assignee or a group admin can change this task.'}
+            ? language === 'fa'
+              ? 'می‌توانید وضعیت و مراحل کوچک کارهای واگذار شده به خود را تغییر دهید.'
+              : 'You can update the status and tick small steps on tasks assigned to you.'
+            : language === 'fa'
+              ? 'تنها فرد مسئول یا مدیر گروه می‌تواند این کار را تغییر دهد.'
+              : 'Only the assignee or a group admin can change this task.'}
         </p>
       )}
       <ConfirmDeleteDialog
@@ -186,7 +192,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   return (
     <div className="flex min-h-11 items-center justify-between gap-4 py-2">
       <dt className="text-ink-muted">{label}</dt>
-      <dd className="m-0 text-right">{children}</dd>
+      <dd className="m-0 text-right rtl:text-left">{children}</dd>
     </div>
   );
 }

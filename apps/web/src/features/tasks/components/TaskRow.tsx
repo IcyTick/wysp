@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { Priority, TaskDto } from '@wysp/shared';
 import { PRIORITY } from '@wysp/shared';
 import { cn } from '@/shared/lib/cn';
@@ -6,11 +6,12 @@ import { timeAgo } from '@/shared/lib/dates';
 import { useLongPress } from '@/shared/hooks/useLongPress';
 import { Button, Checkbox, DropdownMenu, Icon, IconButton } from '@/shared/ui';
 import { useTaskAccess } from '@/features/groups/hooks/useWorkspaceRole';
+import { useT } from '@/shared/lib/i18n';
 import type { useTaskActions } from '../hooks/useTaskActions';
 import {
   PRIORITY_COLOR,
-  PRIORITY_LABEL,
-  TASK_STATUS_LABEL,
+  getPriorityLabel,
+  getStatusLabel,
   isDone,
   isOverdue,
   metaParts,
@@ -50,7 +51,7 @@ interface Props {
  * One row for every list, desktop and mobile. Layout differences are CSS only (right-hand status/priority
  * columns appear from 768px; the mobile Inbox shows "8 min ago · Unsorted"), business logic lives in useTaskActions.
  */
-export function TaskRow({
+function TaskRowBase({
   task,
   today,
   context,
@@ -67,6 +68,7 @@ export function TaskRow({
   onDragEnd,
   isDragging = false,
 }: Props) {
+  const { t, language } = useT();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isLocalDragging, setIsLocalDragging] = useState(false);
   const rowElementRef = useRef<HTMLDivElement>(null);
@@ -75,7 +77,7 @@ export function TaskRow({
   const isRowDragging = isLocalDragging || isDragging;
   const done = isDone(task);
   const overdue = isOverdue(task, today);
-  const meta = metaParts(task, context, today).join(' · ');
+  const meta = metaParts(task, context, today, language).join(' · ');
   const tone = overdue
     ? 'text-amber'
     : task.project
@@ -223,7 +225,9 @@ export function TaskRow({
                 if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
                   navigator.vibrate(25);
                 }
-              } catch {}
+              } catch {
+                // Ignore vibration errors if not supported or allowed
+              }
 
               const pill = createTouchDragPill(task.title);
               pill.style.transform = `translate3d(${startX - 30}px, ${startY - 40}px, 0)`;
@@ -247,7 +251,9 @@ export function TaskRow({
                   if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
                     navigator.vibrate([40, 40, 40]);
                   }
-                } catch {}
+                } catch {
+                  // Ignore vibration errors if not supported or allowed
+                }
 
                 handleStartSelect();
               }
@@ -372,7 +378,7 @@ export function TaskRow({
             aria-label={done ? `Mark “${task.title}” as not done` : `Mark “${task.title}” as done`}
           />
         </div>
-        <div className="rounded-chip min-w-0 flex-1 text-left" aria-label={task.title}>
+        <div className="rounded-chip min-w-0 flex-1 text-left rtl:text-right" aria-label={task.title}>
           <span
             data-testid="task-title"
             className={cn(
@@ -389,14 +395,15 @@ export function TaskRow({
             {overdue ? (
               <span className="mr-1 inline-flex items-center gap-1">
                 <Icon name="warning" size="sm" className="size-3.5" />
-                Overdue ·
+                {t('overdue', 'Overdue')} ·
               </span>
             ) : null}
             {context === 'inbox' ? (
               <>
                 <span className="hidden md:inline">{meta}</span>
                 <span className="md:hidden">
-                  {timeAgo(task.createdAt)} · {task.project ? task.project.name : 'Unsorted'}
+                  {timeAgo(task.createdAt, undefined, language)} ·{' '}
+                  {task.project ? task.project.name : language === 'fa' ? 'دسته‌بندی‌نشده' : 'Unsorted'}
                 </span>
               </>
             ) : (
@@ -417,14 +424,14 @@ export function TaskRow({
                 className="h-8 px-2 max-md:hidden"
                 onClick={() => actions.toggleDone(task)}
               >
-                Restore
+                {t('restore', 'Restore')}
               </Button>
             ) : (
-              <div className="text-caption w-24 shrink-0 text-right leading-5 max-md:hidden">
+              <div className="text-caption w-24 shrink-0 text-right rtl:text-left leading-5 max-md:hidden">
                 <p className={task.status === 'IN_PROGRESS' ? 'text-lavender' : 'text-ink-muted'}>
-                  {TASK_STATUS_LABEL[task.status]}
+                  {getStatusLabel(task.status, language)}
                 </p>
-                <p className={PRIORITY_COLOR[task.priority]}>{PRIORITY_LABEL[task.priority]}</p>
+                <p className={PRIORITY_COLOR[task.priority]}>{getPriorityLabel(task.priority, language)}</p>
               </div>
             )
           ) : !done ? (
@@ -432,7 +439,7 @@ export function TaskRow({
               name="flag"
               size="sm"
               className={cn(PRIORITY_COLOR[task.priority], 'mt-1 shrink-0 max-md:hidden')}
-              label={`${PRIORITY_LABEL[task.priority]} priority`}
+              label={`${getPriorityLabel(task.priority, language)} ${t('priority', 'priority')}`}
             />
           ) : null}
 
@@ -443,7 +450,7 @@ export function TaskRow({
                 label={`Actions for ${task.title}`}
                 variant="ghost"
                 tooltip={false}
-                className="-my-1 -mr-2 size-9"
+                className="-my-1 -mr-2 rtl:-mr-0 rtl:-ml-2 size-9"
               />
             }
             items={[
@@ -451,7 +458,13 @@ export function TaskRow({
                 ? [
                     {
                       key: 'select',
-                      label: isBatchSelected ? 'Deselect task' : 'Select task',
+                      label: isBatchSelected
+                        ? language === 'fa'
+                          ? 'لغو انتخاب'
+                          : 'Deselect task'
+                        : language === 'fa'
+                          ? 'انتخاب'
+                          : 'Select task',
                       icon: 'check' as const,
                       onSelect: () => onToggleBatchSelect(task),
                     },
@@ -459,27 +472,33 @@ export function TaskRow({
                 : []),
               {
                 key: 'open',
-                label: 'Open details',
+                label: t('viewDetails', 'Open details'),
                 icon: 'folderOpen',
                 onSelect: () => onOpen(task),
               },
               {
                 key: 'edit',
-                label: 'Edit task',
+                label: t('editTask', 'Edit task'),
                 icon: 'edit',
                 disabled: !access.canEdit,
                 onSelect: () => actions.edit(task),
               },
               {
                 key: 'done',
-                label: done ? 'Mark as not done' : 'Mark as done',
+                label: done
+                  ? language === 'fa'
+                    ? 'علامت به عنوان انجام‌نشده'
+                    : 'Mark as not done'
+                  : language === 'fa'
+                    ? 'علامت به عنوان انجام‌شده'
+                    : 'Mark as done',
                 icon: 'completed',
                 disabled: !access.canChangeStatus,
                 onSelect: () => actions.toggleDone(task),
               },
               ...(PRIORITY as readonly Priority[]).map((p) => ({
                 key: `p-${p}`,
-                label: `Priority: ${PRIORITY_LABEL[p]}`,
+                label: `${t('priority', 'Priority')}: ${getPriorityLabel(p, language)}`,
                 icon: 'flag' as const,
                 iconClassName: PRIORITY_COLOR[p],
                 selected: task.priority === p,
@@ -488,7 +507,7 @@ export function TaskRow({
               })),
               {
                 key: 'delete',
-                label: 'Delete task…',
+                label: t('deleteTask', 'Delete task'),
                 icon: 'delete',
                 destructive: true,
                 disabled: !access.canDelete,
@@ -507,3 +526,23 @@ export function TaskRow({
     </li>
   );
 }
+
+export const TaskRow = memo(TaskRowBase, (prev, next) => {
+  return (
+    prev.task === next.task &&
+    prev.selected === next.selected &&
+    prev.isBatchSelected === next.isBatchSelected &&
+    prev.selectionMode === next.selectionMode &&
+    prev.isDragging === next.isDragging &&
+    prev.draggable === next.draggable &&
+    prev.variant === next.variant &&
+    prev.context === next.context &&
+    prev.today === next.today &&
+    prev.onOpen === next.onOpen &&
+    prev.onToggleBatchSelect === next.onToggleBatchSelect &&
+    prev.onStartBatchSelect === next.onStartBatchSelect &&
+    prev.onDragStart === next.onDragStart &&
+    prev.onDragEnd === next.onDragEnd &&
+    prev.actions === next.actions
+  );
+});

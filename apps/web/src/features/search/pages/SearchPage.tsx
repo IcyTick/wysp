@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { formatLong, localToday } from '@/shared/lib/dates';
+import { formatEyebrowDate } from '@/shared/lib/date';
+import { toPersianDigits } from '@/shared/lib/dates';
+import { useT } from '@/shared/lib/i18n';
 import { Badge, Button, DropdownMenu, EmptyState, Icon, Kbd, ListSkeleton } from '@/shared/ui';
 import { PageContainer, PageHeader, SplitLayout } from '@/layouts';
 import { useProjectList } from '@/features/projects/hooks/queries';
@@ -22,12 +24,19 @@ type SearchResultItem =
   { type: 'task'; data: TaskDto } | { type: 'project'; data: ProjectListItemDto | ProjectDto };
 
 export function SearchPage() {
+  const { t, lang } = useT();
   const [params, setParams] = useSearchParams();
   const nav = useNavigate();
-  const todayLong = useMemo(() => formatLong(localToday()).toUpperCase(), []);
+  const todayLong = useMemo(() => formatEyebrowDate(new Date(), lang).toUpperCase(), [lang]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const q = params.get('q') ?? '';
+  const [inputValue, setInputValue] = useState(q);
+
+  useEffect(() => {
+    setInputValue(q);
+  }, [q]);
+
   const tab = (params.get('type') as EntityTab) ?? 'all';
   const statusFilter = (params.get('status') as TaskStatus | 'all') ?? 'all';
   const priorityFilter = (params.get('priority') as Priority | 'all') ?? 'all';
@@ -39,24 +48,35 @@ export function SearchPage() {
   const [selectedIndex, setSelectedIndex] = useState<number>(-1);
   const { taskId, open, close } = useOpenTask();
 
-  const setParam = (key: string, value: string | undefined) => {
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (value === undefined || value === 'all' || value === '') {
-          next.delete(key);
-        } else {
-          next.set(key, value);
-        }
-        return next;
-      },
-      { replace: true },
-    );
-  };
+  const setParam = useCallback(
+    (key: string, value: string | undefined) => {
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value === undefined || value === 'all' || value === '') {
+            next.delete(key);
+          } else {
+            next.set(key, value);
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setParams],
+  );
+
+  useEffect(() => {
+    if (inputValue === q) return;
+    const t = setTimeout(() => {
+      setParam('q', inputValue);
+      setSelectedIndex(-1);
+    }, 120);
+    return () => clearTimeout(t);
+  }, [inputValue, q, setParam]);
 
   const handleQueryChange = (val: string) => {
-    setParam('q', val);
-    setSelectedIndex(-1);
+    setInputValue(val);
   };
 
   // Queries
@@ -141,8 +161,12 @@ export function SearchPage() {
 
   const totalCount = tasks.length + projects.length;
   const subtitle = q.trim()
-    ? `${q} · ${totalCount} result${totalCount === 1 ? '' : 's'}`
-    : 'Find a task, project, or a thought you captured.';
+    ? lang === 'fa'
+      ? `${q} · ${totalCount} نتیجه`
+      : `${q} · ${totalCount} result${totalCount === 1 ? '' : 's'}`
+    : lang === 'fa'
+      ? 'یافتن وظیفه، پروژه، یا ایده‌ای که ثبت کرده‌اید.'
+      : 'Find a task, project, or a thought you captured.';
 
   const hasFilters =
     statusFilter !== 'all' ||
@@ -167,10 +191,10 @@ export function SearchPage() {
   return (
     <PageContainer>
       <div className="flex items-center justify-between">
-        <PageHeader eyebrow={todayLong} title="Search" subtitle={subtitle} />
+        <PageHeader eyebrow={todayLong} title={t('nav.search')} subtitle={subtitle} />
         {/* Mobile cancel button */}
         <Button variant="ghost" className="md:hidden" onClick={() => nav(-1)}>
-          Cancel
+          {lang === 'fa' ? 'لغو' : 'Cancel'}
         </Button>
       </div>
 
@@ -178,26 +202,30 @@ export function SearchPage() {
       <div className="relative mt-6">
         <Icon
           name="search"
-          className="text-ink-muted pointer-events-none absolute left-4 top-1/2 -translate-y-1/2"
+          className="text-ink-muted pointer-events-none absolute left-4 rtl:left-auto rtl:right-4 top-1/2 -translate-y-1/2"
           size="md"
         />
         <input
           ref={inputRef}
           type="search"
-          value={q}
+          value={inputValue}
           onChange={(e) => handleQueryChange(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Search tasks, projects, tags, descriptions…"
-          aria-label="Search"
+          placeholder={
+            lang === 'fa'
+              ? 'جستجوی وظایف، پروژه‌ها، برچسب‌ها، یادداشت‌ها…'
+              : 'Search tasks, projects, tags, descriptions…'
+          }
+          aria-label={t('nav.search')}
           data-testid="search-main-input"
           className="border-line bg-surface text-heading text-ink placeholder:text-ink-subtle focus:border-focus focus:ring-focus h-14 w-full rounded-full border pl-12 pr-12 shadow-sm outline-none transition-all focus:ring-2"
         />
-        {q ? (
+        {inputValue ? (
           <button
             type="button"
-            aria-label="Clear search"
+            aria-label={lang === 'fa' ? 'پاک کردن جستجو' : 'Clear search'}
             onClick={() => handleQueryChange('')}
-            className="text-ink-subtle hover:text-ink absolute right-4 top-1/2 -translate-y-1/2 p-1"
+            className="text-ink-subtle hover:text-ink absolute right-4 rtl:right-auto rtl:left-4 top-1/2 -translate-y-1/2 p-1"
           >
             <Icon name="close" size="sm" />
           </button>
@@ -216,7 +244,7 @@ export function SearchPage() {
           }`}
           data-testid="search-tab-all"
         >
-          All · {totalCount}
+          {lang === 'fa' ? `همه · ${totalCount}` : `All · ${totalCount}`}
         </button>
 
         <button
@@ -229,7 +257,7 @@ export function SearchPage() {
           }`}
           data-testid="search-tab-tasks"
         >
-          Tasks · {tasks.length}
+          {lang === 'fa' ? `وظایف · ${tasks.length}` : `Tasks · ${tasks.length}`}
         </button>
 
         <button
@@ -242,7 +270,7 @@ export function SearchPage() {
           }`}
           data-testid="search-tab-projects"
         >
-          Projects · {projects.length}
+          {lang === 'fa' ? `پروژه‌ها · ${projects.length}` : `Projects · ${projects.length}`}
         </button>
       </div>
 
@@ -256,27 +284,50 @@ export function SearchPage() {
               className="border-line bg-surface hover:bg-surface-raised rounded-control text-meta text-ink-muted flex items-center gap-1.5 border px-3 py-1.5"
             >
               <span>
-                Status:{' '}
-                {statusFilter === 'all'
-                  ? 'All'
-                  : statusFilter === 'DONE'
-                    ? 'Done'
-                    : statusFilter === 'IN_PROGRESS'
-                      ? 'In Progress'
-                      : 'To Do'}
+                {lang === 'fa'
+                  ? `وضعیت: ${
+                      statusFilter === 'all'
+                        ? 'همه'
+                        : statusFilter === 'DONE'
+                          ? 'انجام‌شده'
+                          : statusFilter === 'IN_PROGRESS'
+                            ? 'در حال انجام'
+                            : 'برای انجام'
+                    }`
+                  : `Status: ${
+                      statusFilter === 'all'
+                        ? 'All'
+                        : statusFilter === 'DONE'
+                          ? 'Done'
+                          : statusFilter === 'IN_PROGRESS'
+                            ? 'In Progress'
+                            : 'To Do'
+                    }`}
               </span>
               <Icon name="chevron-down" size="sm" />
             </button>
           }
           items={[
-            { key: 'all', label: 'All statuses', onSelect: () => setParam('status', 'all') },
-            { key: 'TODO', label: 'To Do', onSelect: () => setParam('status', 'TODO') },
+            {
+              key: 'all',
+              label: lang === 'fa' ? 'همه وضعیت‌ها' : 'All statuses',
+              onSelect: () => setParam('status', 'all'),
+            },
+            {
+              key: 'TODO',
+              label: lang === 'fa' ? 'برای انجام' : 'To Do',
+              onSelect: () => setParam('status', 'TODO'),
+            },
             {
               key: 'IN_PROGRESS',
-              label: 'In Progress',
+              label: lang === 'fa' ? 'در حال انجام' : 'In Progress',
               onSelect: () => setParam('status', 'IN_PROGRESS'),
             },
-            { key: 'DONE', label: 'Done', onSelect: () => setParam('status', 'DONE') },
+            {
+              key: 'DONE',
+              label: lang === 'fa' ? 'انجام‌شده' : 'Done',
+              onSelect: () => setParam('status', 'DONE'),
+            },
           ]}
         />
 
@@ -287,15 +338,43 @@ export function SearchPage() {
               type="button"
               className="border-line bg-surface hover:bg-surface-raised rounded-control text-meta text-ink-muted flex items-center gap-1.5 border px-3 py-1.5"
             >
-              <span>Priority: {priorityFilter === 'all' ? 'All' : priorityFilter}</span>
+              <span>
+                {lang === 'fa'
+                  ? `اولویت: ${
+                      priorityFilter === 'all'
+                        ? 'همه'
+                        : priorityFilter === 'HIGH'
+                          ? 'فوری'
+                          : priorityFilter === 'MEDIUM'
+                            ? 'متوسط'
+                            : 'عادی'
+                    }`
+                  : `Priority: ${priorityFilter === 'all' ? 'All' : priorityFilter}`}
+              </span>
               <Icon name="chevron-down" size="sm" />
             </button>
           }
           items={[
-            { key: 'all', label: 'All priorities', onSelect: () => setParam('priority', 'all') },
-            { key: 'HIGH', label: 'High', onSelect: () => setParam('priority', 'HIGH') },
-            { key: 'MEDIUM', label: 'Medium', onSelect: () => setParam('priority', 'MEDIUM') },
-            { key: 'LOW', label: 'Low', onSelect: () => setParam('priority', 'LOW') },
+            {
+              key: 'all',
+              label: lang === 'fa' ? 'همه اولویت‌ها' : 'All priorities',
+              onSelect: () => setParam('priority', 'all'),
+            },
+            {
+              key: 'HIGH',
+              label: lang === 'fa' ? 'فوری' : 'High',
+              onSelect: () => setParam('priority', 'HIGH'),
+            },
+            {
+              key: 'MEDIUM',
+              label: lang === 'fa' ? 'متوسط' : 'Medium',
+              onSelect: () => setParam('priority', 'MEDIUM'),
+            },
+            {
+              key: 'LOW',
+              label: lang === 'fa' ? 'عادی' : 'Low',
+              onSelect: () => setParam('priority', 'LOW'),
+            },
           ]}
         />
 
@@ -307,16 +386,27 @@ export function SearchPage() {
               className="border-line bg-surface hover:bg-surface-raised rounded-control text-meta text-ink-muted flex items-center gap-1.5 border px-3 py-1.5"
             >
               <span>
-                Project:{' '}
-                {projectFilter === 'all'
-                  ? 'All'
-                  : (allProjects.find((p) => p.id === projectFilter)?.name ?? 'Selected')}
+                {lang === 'fa'
+                  ? `پروژه: ${
+                      projectFilter === 'all'
+                        ? 'همه'
+                        : (allProjects.find((p) => p.id === projectFilter)?.name ?? 'انتخاب‌شده')
+                    }`
+                  : `Project: ${
+                      projectFilter === 'all'
+                        ? 'All'
+                        : (allProjects.find((p) => p.id === projectFilter)?.name ?? 'Selected')
+                    }`}
               </span>
               <Icon name="chevron-down" size="sm" />
             </button>
           }
           items={[
-            { key: 'all', label: 'All projects', onSelect: () => setParam('project', 'all') },
+            {
+              key: 'all',
+              label: lang === 'fa' ? 'همه پروژه‌ها' : 'All projects',
+              onSelect: () => setParam('project', 'all'),
+            },
             ...allProjects.map((p) => ({
               key: p.id,
               label: p.name,
@@ -324,7 +414,6 @@ export function SearchPage() {
             })),
           ]}
         />
-
         {/* Tags */}
         {allTags.length > 0 && (
           <DropdownMenu
@@ -333,12 +422,20 @@ export function SearchPage() {
                 type="button"
                 className="border-line bg-surface hover:bg-surface-raised rounded-control text-meta text-ink-muted flex items-center gap-1.5 border px-3 py-1.5"
               >
-                <span>Tag: {tagFilter === 'all' ? 'All' : `#${tagFilter}`}</span>
+                <span>
+                  {lang === 'fa'
+                    ? `برچسب: ${tagFilter === 'all' ? 'همه' : `#${tagFilter}`}`
+                    : `Tag: ${tagFilter === 'all' ? 'All' : `#${tagFilter}`}`}
+                </span>
                 <Icon name="chevron-down" size="sm" />
               </button>
             }
             items={[
-              { key: 'all', label: 'All tags', onSelect: () => setParam('tag', 'all') },
+              {
+                key: 'all',
+                label: lang === 'fa' ? 'همه برچسب‌ها' : 'All tags',
+                onSelect: () => setParam('tag', 'all'),
+              },
               ...allTags.map((t) => ({
                 key: t.slug,
                 label: `#${t.name}`,
@@ -355,16 +452,50 @@ export function SearchPage() {
               type="button"
               className="border-line bg-surface hover:bg-surface-raised rounded-control text-meta text-ink-muted flex items-center gap-1.5 border px-3 py-1.5"
             >
-              <span>Date: {dateFilter === 'all' ? 'All' : dateFilter}</span>
+              <span>
+                {lang === 'fa'
+                  ? `تاریخ: ${
+                      dateFilter === 'all'
+                        ? 'همه'
+                        : dateFilter === 'today'
+                          ? 'سررسید امروز'
+                          : dateFilter === 'overdue'
+                            ? 'گذشته'
+                            : dateFilter === 'upcoming'
+                              ? 'آینده'
+                              : 'بدون تاریخ'
+                    }`
+                  : `Date: ${dateFilter === 'all' ? 'All' : dateFilter}`}
+              </span>
               <Icon name="chevron-down" size="sm" />
             </button>
           }
           items={[
-            { key: 'all', label: 'All dates', onSelect: () => setParam('date', 'all') },
-            { key: 'today', label: 'Due today', onSelect: () => setParam('date', 'today') },
-            { key: 'overdue', label: 'Overdue', onSelect: () => setParam('date', 'overdue') },
-            { key: 'upcoming', label: 'Upcoming', onSelect: () => setParam('date', 'upcoming') },
-            { key: 'none', label: 'No due date', onSelect: () => setParam('date', 'none') },
+            {
+              key: 'all',
+              label: lang === 'fa' ? 'همه تاریخ‌ها' : 'All dates',
+              onSelect: () => setParam('date', 'all'),
+            },
+            {
+              key: 'today',
+              label: lang === 'fa' ? 'سررسید امروز' : 'Due today',
+              onSelect: () => setParam('date', 'today'),
+            },
+            {
+              key: 'overdue',
+              label: lang === 'fa' ? 'گذشته از موعد' : 'Overdue',
+              onSelect: () => setParam('date', 'overdue'),
+            },
+            {
+              key: 'upcoming',
+              label: lang === 'fa' ? 'آینده' : 'Upcoming',
+              onSelect: () => setParam('date', 'upcoming'),
+            },
+            {
+              key: 'none',
+              label: lang === 'fa' ? 'بدون سررسید' : 'No due date',
+              onSelect: () => setParam('date', 'none'),
+            },
           ]}
         />
 
@@ -376,29 +507,56 @@ export function SearchPage() {
               className="border-line bg-surface hover:bg-surface-raised rounded-control text-meta text-ink-muted flex items-center gap-1.5 border px-3 py-1.5"
             >
               <span>
-                Sort:{' '}
-                {sortOption === 'relevance'
-                  ? 'Relevance'
-                  : sortOption === 'due'
-                    ? 'Due date'
-                    : sortOption === 'created'
-                      ? 'Created'
-                      : 'Title'}
+                {lang === 'fa'
+                  ? `مرتب‌سازی: ${
+                      sortOption === 'relevance'
+                        ? 'مرتبط‌ترین'
+                        : sortOption === 'due'
+                          ? 'تاریخ سررسید'
+                          : sortOption === 'created'
+                            ? 'تاریخ ایجاد'
+                            : 'عنوان'
+                    }`
+                  : `Sort: ${
+                      sortOption === 'relevance'
+                        ? 'Relevance'
+                        : sortOption === 'due'
+                          ? 'Due date'
+                          : sortOption === 'created'
+                            ? 'Created'
+                            : 'Title'
+                    }`}
               </span>
               <Icon name="chevron-down" size="sm" />
             </button>
           }
           items={[
-            { key: 'relevance', label: 'Relevance', onSelect: () => setParam('sort', 'relevance') },
-            { key: 'due', label: 'Due date', onSelect: () => setParam('sort', 'due') },
-            { key: 'created', label: 'Created date', onSelect: () => setParam('sort', 'created') },
-            { key: 'title', label: 'Title', onSelect: () => setParam('sort', 'title') },
+            {
+              key: 'relevance',
+              label: lang === 'fa' ? 'مرتبط‌ترین' : 'Relevance',
+              onSelect: () => setParam('sort', 'relevance'),
+            },
+            {
+              key: 'due',
+              label: lang === 'fa' ? 'تاریخ سررسید' : 'Due date',
+              onSelect: () => setParam('sort', 'due'),
+            },
+            {
+              key: 'created',
+              label: lang === 'fa' ? 'تاریخ ایجاد' : 'Created date',
+              onSelect: () => setParam('sort', 'created'),
+            },
+            {
+              key: 'title',
+              label: lang === 'fa' ? 'عنوان' : 'Title',
+              onSelect: () => setParam('sort', 'title'),
+            },
           ]}
         />
 
         {hasFilters && (
           <Button variant="ghost" onClick={clearFilters}>
-            Clear filters
+            {lang === 'fa' ? 'پاک کردن فیلترها' : 'Clear filters'}
           </Button>
         )}
       </div>
@@ -408,7 +566,7 @@ export function SearchPage() {
         <SplitLayout
           panelOpen={!!taskId}
           onClosePanel={close}
-          panelTitle="Task details"
+          panelTitle={t('tasks.details')}
           panel={taskId ? <TaskDetailPanel taskId={taskId} onClose={close} /> : null}
         >
           {pending ? (
@@ -416,16 +574,26 @@ export function SearchPage() {
           ) : results.length === 0 ? (
             q.trim() ? (
               <EmptyState
-                title={`No results found for “${q}”`}
+                title={lang === 'fa' ? `نتیجه‌ای برای «${q}» یافت نشد` : `No results found for “${q}”`}
                 action={
-                  hasFilters ? <Button onClick={clearFilters}>Clear filters</Button> : undefined
+                  hasFilters ? (
+                    <Button onClick={clearFilters}>
+                      {lang === 'fa' ? 'پاک کردن فیلترها' : 'Clear filters'}
+                    </Button>
+                  ) : undefined
                 }
               >
-                Try checking for typos or removing filter restrictions to broaden your search.
+                {lang === 'fa'
+                  ? 'املا را بررسی کنید یا فیلترها را بردارید تا جستجوی شما گسترده‌تر شود.'
+                  : 'Try checking for typos or removing filter restrictions to broaden your search.'}
               </EmptyState>
             ) : (
-              <EmptyState title="Find what you need.">
-                Search tasks by title, note, tag, or project name. Completed tasks are included.
+              <EmptyState
+                title={lang === 'fa' ? 'آنچه نیاز دارید بیابید.' : 'Find what you need.'}
+              >
+                {lang === 'fa'
+                  ? 'جستجوی وظایف با عنوان، یادداشت، برچسب یا نام پروژه. وظایف تکمیل‌شده نیز شامل می‌شوند.'
+                  : 'Search tasks by title, note, tag, or project name. Completed tasks are included.'}
               </EmptyState>
             )
           ) : (
@@ -434,7 +602,7 @@ export function SearchPage() {
               {(tab === 'all' || tab === 'tasks') && tasks.length > 0 && (
                 <div>
                   <h3 className="text-caption text-ink-subtle mb-3 font-semibold uppercase tracking-wider">
-                    Tasks ({tasks.length})
+                    {lang === 'fa' ? `وظایف (${tasks.length})` : `Tasks (${tasks.length})`}
                   </h3>
                   <div className="border-line bg-surface/50 rounded-card divide-line divide-y overflow-hidden border">
                     {tasks.map((task) => {
@@ -471,7 +639,7 @@ export function SearchPage() {
                                 {task.title}
                               </p>
                               <div className="text-caption text-ink-subtle mt-1 flex flex-wrap items-center gap-2">
-                                {task.dueTime && <span>{task.dueTime}</span>}
+                                {task.dueTime && <span>{lang === 'fa' ? toPersianDigits(task.dueTime) : task.dueTime}</span>}
                                 {task.project && (
                                   <>
                                     <span>·</span>
@@ -482,7 +650,8 @@ export function SearchPage() {
                                   <>
                                     <span>·</span>
                                     <span>
-                                      {doneSubtasks}/{subtaskCount} subtasks
+                                      {lang === 'fa' ? `${toPersianDigits(doneSubtasks)}/${toPersianDigits(subtaskCount)}` : `${doneSubtasks}/${subtaskCount}`}{' '}
+                                      {lang === 'fa' ? 'زیروظیفه' : 'subtasks'}
                                     </span>
                                   </>
                                 )}
@@ -491,7 +660,11 @@ export function SearchPage() {
                                     #{t.name}
                                   </Badge>
                                 ))}
-                                {task.priority === 'HIGH' && <Badge variant="amber">High</Badge>}
+                                {task.priority === 'HIGH' && (
+                                  <Badge variant="amber">
+                                    {lang === 'fa' ? 'فوری' : 'High'}
+                                  </Badge>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -511,7 +684,9 @@ export function SearchPage() {
               {(tab === 'all' || tab === 'projects') && projects.length > 0 && (
                 <div>
                   <h3 className="text-caption text-ink-subtle mb-3 font-semibold uppercase tracking-wider">
-                    Projects ({projects.length})
+                    {lang === 'fa'
+                      ? `پروژه‌ها (${projects.length})`
+                      : `Projects (${projects.length})`}
                   </h3>
                   <div className="border-line bg-surface/50 rounded-card divide-line divide-y overflow-hidden border">
                     {projects.map((project) => {
@@ -543,7 +718,9 @@ export function SearchPage() {
                                     <span>·</span>
                                   </>
                                 )}
-                                <span>{project.openTaskCount} open tasks</span>
+                                <span>
+                                  {lang === 'fa' ? toPersianDigits(project.openTaskCount) : project.openTaskCount} {lang === 'fa' ? 'وظیفه باز' : 'open tasks'}
+                                </span>
                               </div>
                             </div>
                           </div>
@@ -564,18 +741,18 @@ export function SearchPage() {
                 <div className="flex items-center gap-3">
                   <span>
                     <Kbd>↑</Kbd>
-                    <Kbd>↓</Kbd> Navigate
+                    <Kbd>↓</Kbd> {lang === 'fa' ? 'پیمایش' : 'Navigate'}
                   </span>
                   <span>·</span>
                   <span>
-                    <Kbd>↵</Kbd> Open result
+                    <Kbd>↵</Kbd> {lang === 'fa' ? 'باز کردن نتیجه' : 'Open result'}
                   </span>
                   <span>·</span>
                   <span>
-                    <Kbd>Esc</Kbd> Clear
+                    <Kbd>Esc</Kbd> {lang === 'fa' ? 'پاک کردن' : 'Clear'}
                   </span>
                 </div>
-                <div>Includes completed tasks</div>
+                <div>{lang === 'fa' ? 'شامل وظایف تکمیل‌شده' : 'Includes completed tasks'}</div>
               </div>
             </div>
           )}

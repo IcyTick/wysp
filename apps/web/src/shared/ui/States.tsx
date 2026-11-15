@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
+import { useT } from '@/shared/lib/i18n';
 import { Button } from './Button';
 import { Card } from './Card';
 import { Icon } from './icons';
@@ -34,7 +35,7 @@ export function EmptyState({
 
 /** Plain-language failure with a recovery action. */
 export function ErrorState({
-  title = 'Couldn’t load your tasks.',
+  title,
   message,
   onRetry,
   className,
@@ -44,16 +45,19 @@ export function ErrorState({
   onRetry?: () => void;
   className?: string;
 }) {
+  const { t } = useT();
+  const resolvedTitle = title ?? t('couldNotLoadTasks', 'Couldn’t load your tasks.');
+  const resolvedMessage =
+    message ?? t('errorRetryDesc', 'Your saved work is safe. Check your connection, then try again.');
+
   return (
     <Card padding="lg" role="alert" className={cn('max-w-xl', className)} data-testid="error-state">
       <Icon name="warning" size="lg" className="text-amber" />
-      <h2 className="text-title text-ink mt-3 font-normal">{title}</h2>
-      <p className="text-body text-ink-muted mt-2">
-        {message ?? 'Your saved work is safe. Check your connection, then try again.'}
-      </p>
+      <h2 className="text-title text-ink mt-3 font-normal">{resolvedTitle}</h2>
+      <p className="text-body text-ink-muted mt-2">{resolvedMessage}</p>
       {onRetry ? (
         <Button className="mt-5" leadingIcon="retry" onClick={onRetry}>
-          Retry
+          {t('retry', 'Retry')}
         </Button>
       ) : null}
     </Card>
@@ -62,11 +66,12 @@ export function ErrorState({
 
 /** Keeps task-row geometry while loading. */
 export function ListSkeleton({ rows = 4, className }: { rows?: number; className?: string }) {
+  const { t } = useT();
   return (
     <div
       className={cn('flex flex-col gap-2', className)}
       aria-busy="true"
-      aria-label="Loading tasks"
+      aria-label={t('loading', 'Loading tasks')}
       data-testid="list-skeleton"
     >
       {Array.from({ length: rows }, (_, i) => (

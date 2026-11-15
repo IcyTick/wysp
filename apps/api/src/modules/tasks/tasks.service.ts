@@ -141,7 +141,6 @@ export class TasksService {
     }
 
     let rawTitle = dto.title?.trim();
-    const isGeneratedDefault = !rawTitle;
     if (!rawTitle) {
       rawTitle = baseDefault;
     }

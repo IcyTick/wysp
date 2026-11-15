@@ -1,0 +1,289 @@
+import { ApiException } from '../../common/api-exception';
+import type { PrismaService } from '../../prisma/prisma.service';
+import type { AccessService } from '../authorization/access.service';
+import type { SessionUser } from '../auth/auth.types';
+import { TasksService } from './tasks.service';
+
+describe('TasksService', () => {
+  let service: TasksService;
+  let prisma: any;
+  let access: any;
+
+  const mockUser: SessionUser = {
+    id: 'user-1',
+    email: 'user1@example.com',
+    name: 'User One',
+  };
+
+  const mockAdminMembership = {
+    userId: 'user-1',
+    groupId: 'group-1',
+    role: 'ADMIN',
+    isPersonal: false,
+  };
+
+  beforeEach(() => {
+    prisma = {
+      $transaction: jest.fn(async (cbOrArray) => {
+        if (typeof cbOrArray === 'function') {
+          return cbOrArray(prisma);
+        }
+        return Promise.all(cbOrArray);
+      }),
+      task: {
+        findMany: jest.fn(),
+        findUnique: jest.fn(),
+        findUniqueOrThrow: jest.fn(),
+        findFirst: jest.fn(),
+        findFirstOrThrow: jest.fn(),
+        create: jest.fn(),
+        update: jest.fn(),
+        count: jest.fn(),
+      },
+      tag: {
+        findMany: jest.fn(),
+        create: jest.fn(),
+      },
+      taskTag: {
+        deleteMany: jest.fn(),
+        createMany: jest.fn(),
+      },
+      subtask: {
+        findUnique: jest.fn(),
+        findFirst: jest.fn(),
+        create: jest.fn(),
+        update: jest.fn(),
+        delete: jest.fn(),
+        aggregate: jest.fn(),
+      },
+      project: {
+        findUnique: jest.fn(),
+      },
+      groupMember: {
+        findUnique: jest.fn(),
+      },
+    };
+
+    access = {
+      require: jest.fn().mockResolvedValue(mockAdminMembership),
+      personalWorkspaceId: jest.fn().mockResolvedValue('group-1'),
+      membership: jest.fn().mockResolvedValue(mockAdminMembership),
+    };
+
+    service = new TasksService(
+      prisma as unknown as PrismaService,
+      access as unknown as AccessService,
+    );
+  });
+
+  describe('create date validations', () => {
+    it('rejects startTime without startDate', async () => {
+      await expect(
+        service.create(mockUser, {
+          title: 'My Task',
+          startTime: '10:00',
+        }),
+      ).rejects.toThrow(ApiException);
+    });
+
+    it('rejects dueTime without dueDate', async () => {
+      await expect(
+        service.create(mockUser, {
+          title: 'My Task',
+          dueTime: '18:00',
+        }),
+      ).rejects.toThrow(ApiException);
+    });
+
+    it('rejects startDate without dueDate', async () => {
+      await expect(
+        service.create(mockUser, {
+          title: 'My Task',
+          startDate: '2026-11-20',
+        }),
+      ).rejects.toThrow(ApiException);
+    });
+
+    it('rejects dueDate earlier than startDate', async () => {
+      await expect(
+        service.create(mockUser, {
+          title: 'My Task',
+          startDate: '2026-11-25',
+          dueDate: '2026-11-20',
+        }),
+      ).rejects.toThrow(ApiException);
+    });
+
+    it('rejects dueTime earlier than startTime when on the same day', async () => {
+      await expect(
+        service.create(mockUser, {
+          title: 'My Task',
+          startDate: '2026-11-20',
+          dueDate: '2026-11-20',
+          startTime: '14:00',
+          dueTime: '10:00',
+        }),
+      ).rejects.toThrow(ApiException);
+    });
+  });
+
+  describe('create task execution', () => {
+    it('creates a task with custom title and default status TODO', async () => {
+      prisma.task.findMany.mockResolvedValue([]);
+      const mockCreated = {
+        id: 'task-100',
+        groupId: 'group-1',
+        creatorId: 'user-1',
+        projectId: null,
+        project: null,
+        assigneeId: null,
+        assignee: null,
+        title: 'New Design Concept',
+        description: null,
+        status: 'TODO',
+        priority: 'MEDIUM',
+        category: null,
+        startDate: null,
+        startTime: null,
+        dueDate: null,
+        dueTime: null,
+        tags: [],
+        subtasks: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        completedAt: null,
+        deletedAt: null,
+      };
+      prisma.task.create.mockResolvedValue(mockCreated);
+      prisma.task.findFirstOrThrow.mockResolvedValue(mockCreated);
+
+      const res = await service.create(mockUser, {
+        title: 'New Design Concept',
+        priority: 'MEDIUM',
+      });
+
+      expect(prisma.task.create).toHaveBeenCalled();
+      expect(res.title).toBe('New Design Concept');
+      expect(res.status).toBe('TODO');
+    });
+
+    it('generates title with number suffix when title already exists', async () => {
+      prisma.task.findMany.mockResolvedValue([{ id: 't-1', title: 'Buy groceries' }]);
+      const mockCreated = {
+        id: 'task-101',
+        groupId: 'group-1',
+        creatorId: 'user-1',
+        projectId: null,
+        project: null,
+        assigneeId: null,
+        assignee: null,
+        title: '(1) Buy groceries',
+        description: null,
+        status: 'TODO',
+        priority: 'LOW',
+        category: null,
+        startDate: null,
+        startTime: null,
+        dueDate: null,
+        dueTime: null,
+        tags: [],
+        subtasks: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        completedAt: null,
+        deletedAt: null,
+      };
+      prisma.task.create.mockResolvedValue(mockCreated);
+      prisma.task.findFirstOrThrow.mockResolvedValue(mockCreated);
+
+      const res = await service.create(mockUser, {
+        title: 'Buy groceries',
+      });
+
+      expect(res.title).toBe('(1) Buy groceries');
+    });
+  });
+
+  describe('remove and undelete', () => {
+    it('soft deletes an active task by setting deletedAt', async () => {
+      const mockTask = {
+        id: 'task-100',
+        groupId: 'group-1',
+        creatorId: 'user-1',
+        assigneeId: null,
+        deletedAt: null,
+      };
+      prisma.task.findFirst.mockResolvedValue(mockTask);
+      prisma.task.update.mockResolvedValue({ ...mockTask, deletedAt: new Date() });
+
+      await service.remove(mockUser, 'task-100');
+      expect(prisma.task.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'task-100' },
+          data: expect.objectContaining({ deletedAt: expect.any(Date) }),
+        }),
+      );
+    });
+
+    it('refuses to undelete a task if soft deleted more than 7 days ago', async () => {
+      const eightDaysAgo = new Date(Date.now() - 8 * 86_400_000);
+      const mockTask = {
+        id: 'task-old',
+        groupId: 'group-1',
+        creatorId: 'user-1',
+        assigneeId: null,
+        deletedAt: eightDaysAgo,
+      };
+      prisma.task.findFirst.mockResolvedValue(mockTask);
+
+      await expect(service.undelete(mockUser, 'task-old')).rejects.toThrow(ApiException);
+    });
+
+    it('undeletes a task deleted recently', async () => {
+      const yesterday = new Date(Date.now() - 86_400_000);
+      const mockTask = {
+        id: 'task-recent',
+        groupId: 'group-1',
+        creatorId: 'user-1',
+        assigneeId: null,
+        deletedAt: yesterday,
+      };
+      const mockRestored = {
+        id: 'task-recent',
+        groupId: 'group-1',
+        creatorId: 'user-1',
+        projectId: null,
+        project: null,
+        assigneeId: null,
+        assignee: null,
+        title: 'Restored Task',
+        description: null,
+        status: 'TODO',
+        priority: 'MEDIUM',
+        category: null,
+        startDate: null,
+        startTime: null,
+        dueDate: null,
+        dueTime: null,
+        tags: [],
+        subtasks: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        completedAt: null,
+        deletedAt: null,
+      };
+      prisma.task.findFirst.mockResolvedValue(mockTask);
+      prisma.task.update.mockResolvedValue(mockRestored);
+      prisma.task.findFirstOrThrow.mockResolvedValue(mockRestored);
+
+      const res = await service.undelete(mockUser, 'task-recent');
+      expect(prisma.task.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'task-recent' },
+          data: expect.objectContaining({ deletedAt: null }),
+        }),
+      );
+      expect(res.id).toBe('task-recent');
+    });
+  });
+});

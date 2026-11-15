@@ -1,5 +1,6 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import { TASK_LIMITS } from '@wysp/shared';
+import { useT } from '@/shared/lib/i18n';
 import { Icon } from '@/shared/ui';
 
 /** Chips + free text: Enter, comma or blur adds a tag; Backspace on empty removes the last. Suggests existing tags. */
@@ -14,6 +15,7 @@ export function TagInput({
   suggestions?: string[];
   error?: string;
 }) {
+  const { lang } = useT();
   const [text, setText] = useState('');
   const id = useId();
   const add = (raw: string) => {
@@ -32,7 +34,7 @@ export function TagInput({
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-meta text-ink-muted font-medium">
-        Tags
+        {lang === 'fa' ? 'برچسب‌ها' : 'Tags'}
       </label>
       <div
         className={`bg-field rounded-control focus-within:border-focus focus-within:ring-focus min-h-(--w-control-h) flex flex-wrap items-center gap-2 border px-2.5 py-1.5 focus-within:ring-1 ${error ? 'border-danger' : 'border-line'}`}
@@ -46,7 +48,7 @@ export function TagInput({
             #{t}
             <button
               type="button"
-              aria-label={`Remove tag ${t}`}
+              aria-label={lang === 'fa' ? `حذف برچسب ${t}` : `Remove tag ${t}`}
               className="hover:text-ink rounded-full"
               onClick={() => onChange(value.filter((v) => v !== t))}
             >
@@ -61,7 +63,7 @@ export function TagInput({
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKey}
           onBlur={() => add(text)}
-          placeholder={value.length ? '' : 'Design, Website…'}
+          placeholder={value.length ? '' : lang === 'fa' ? 'طراحی، وب‌سایت…' : 'Design, Website…'}
           className="text-body text-ink placeholder:text-ink-subtle min-w-24 flex-1 bg-transparent py-1 outline-none"
         />
         <datalist id={`${id}-list`}>
@@ -76,7 +78,9 @@ export function TagInput({
           {error}
         </p>
       ) : (
-        <p className="text-caption text-ink-subtle">Press Enter to add a tag.</p>
+        <p className="text-caption text-ink-subtle">
+          {lang === 'fa' ? 'برای افزودن برچسب، Enter را بزنید.' : 'Press Enter to add a tag.'}
+        </p>
       )}
     </div>
   );

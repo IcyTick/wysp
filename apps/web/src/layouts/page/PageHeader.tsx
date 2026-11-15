@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
-
 import { formatEyebrowDate } from '@/shared/lib/date';
+import { useT } from '@/shared/lib/i18n';
 
 /**
  * Eyebrow (date or context) · display title · subtitle · actions.
  * Actions sit to the right on ≥768 and drop below the text on mobile (full width when `stackActions`).
  */
 export function PageHeader({
-  eyebrow = formatEyebrowDate(),
+  eyebrow,
   title,
   titleAdornment,
   subtitle,
@@ -22,13 +22,16 @@ export function PageHeader({
   actions?: ReactNode;
   className?: string;
 }) {
+  const { language } = useT();
+  const displayEyebrow = eyebrow === undefined ? formatEyebrowDate(new Date(), language) : eyebrow;
+
   return (
     <div
       className={cn('flex flex-col gap-5 md:flex-row md:items-start md:justify-between', className)}
     >
       <div className="min-w-0">
-        {eyebrow ? (
-          <p className="text-caption text-ink-muted uppercase tracking-[0.02em]">{eyebrow}</p>
+        {displayEyebrow ? (
+          <p className="text-caption text-ink-muted uppercase tracking-[0.02em]">{displayEyebrow}</p>
         ) : null}
         <h1 className="text-display text-ink mt-3 flex items-center gap-3 font-medium">
           {title}

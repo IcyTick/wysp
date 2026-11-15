@@ -223,7 +223,9 @@ export function TaskDragTrashZone() {
         endDrag();
         return;
       }
-    } catch {}
+    } catch {
+      // Element from point might fail in detached or cross-origin frames
+    }
 
     const isNear = prevNearTrashRef.current;
     const task = stateRef.current.draggedTask;

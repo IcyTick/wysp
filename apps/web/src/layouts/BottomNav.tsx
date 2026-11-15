@@ -3,10 +3,12 @@ import { cn } from '@/shared/lib/cn';
 import { Icon } from '@/shared/ui/icons';
 import { mobileTabs, moreItems } from '@/app/navigation';
 import { useRouteHandle } from '@/app/router/handle';
+import { useT, type TranslationKey } from '@/shared/lib/i18n';
 
 /** Mobile bottom navigation (<768px). "More" stays active inside the destinations it opens. */
 export function BottomNav() {
   const handle = useRouteHandle();
+  const { t } = useT();
   return (
     <nav
       aria-label="Primary"
@@ -29,7 +31,7 @@ export function BottomNav() {
                 )}
               >
                 <Icon name={tab.icon} />
-                {tab.label}
+                {t(tab.key as TranslationKey, tab.label)}
               </NavLink>
             </li>
           );

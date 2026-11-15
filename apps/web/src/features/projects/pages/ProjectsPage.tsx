@@ -1,8 +1,9 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { PROJECT_STATUS_FILTER, type ProjectSort, type ProjectStatusFilter } from '@wysp/shared';
 import { PageContainer, PageHeader } from '@/layouts';
 import { formatLong } from '@/shared/lib/dates';
+import { useT } from '@/shared/lib/i18n';
 import {
   Alert,
   Button,
@@ -18,14 +19,9 @@ import { useTaskActions } from '@/features/tasks/hooks/useTaskActions';
 import { useProjectCounts, useProjectList } from '../hooks/queries';
 import { ProjectSection } from '../components/ProjectSection';
 
-const SORTS: { value: ProjectSort; label: string }[] = [
-  { value: 'updated', label: 'Recently updated' },
-  { value: 'name', label: 'Name' },
-  { value: 'created', label: 'Newest' },
-];
-
 /** Tasks grouped by project. Filters (Active / Archived / All, search, sort) live in the URL. */
 export function ProjectsPage() {
+  const { t, lang } = useT();
   const today = useToday();
   const nav = useNavigate();
   const actions = useTaskActions();
@@ -35,13 +31,25 @@ export function ProjectsPage() {
   const { open } = useOpenTask();
   void open;
 
+  const sorts: { value: ProjectSort; label: string }[] = useMemo(
+    () => [
+      {
+        value: 'updated',
+        label: lang === 'fa' ? 'به‌تازگی به‌روزرسانی شده' : 'Recently updated',
+      },
+      { value: 'name', label: lang === 'fa' ? 'نام' : 'Name' },
+      { value: 'created', label: lang === 'fa' ? 'جدیدترین' : 'Newest' },
+    ],
+    [lang],
+  );
+
   const raw = sp.get('status');
   const status: ProjectStatusFilter = (PROJECT_STATUS_FILTER as readonly string[]).includes(
     raw ?? '',
   )
     ? (raw as ProjectStatusFilter)
     : 'ACTIVE';
-  const sort = (SORTS.find((s) => s.value === sp.get('sort'))?.value ?? 'updated') as ProjectSort;
+  const sort = (sorts.find((s) => s.value === sp.get('sort'))?.value ?? 'updated') as ProjectSort;
   const q = sp.get('q') ?? '';
   const set = useCallback(
     (k: string, v: string, def = '') =>
@@ -64,9 +72,13 @@ export function ProjectsPage() {
   return (
     <PageContainer>
       <PageHeader
-        eyebrow="A home for the things that matter"
-        title="Projects"
-        subtitle={`Tasks grouped by project · ${formatLong(today)}`}
+        eyebrow={lang === 'fa' ? 'مکانی برای کارهای با اهمیت' : 'A home for the things that matter'}
+        title={t('nav.projects')}
+        subtitle={
+          lang === 'fa'
+            ? `وظایف بر اساس پروژه · ${formatLong(today, lang)}`
+            : `Tasks grouped by project · ${formatLong(today)}`
+        }
         actions={
           <Button
             variant="primary"
@@ -74,7 +86,7 @@ export function ProjectsPage() {
             onClick={() => nav('/projects/new?from=/projects')}
             data-testid="add-project"
           >
-            Add project
+            {t('addProject', 'Add project')}
           </Button>
         }
       />
@@ -86,13 +98,31 @@ export function ProjectsPage() {
 
       <div className="mt-6 flex flex-wrap items-center gap-3" data-testid="project-filters">
         <SegmentedControl
-          label="Project status"
+          label={lang === 'fa' ? 'وضعیت پروژه' : 'Project status'}
           value={status}
           onChange={(v: ProjectStatusFilter) => set('status', v, 'ACTIVE')}
           options={[
-            { value: 'ACTIVE', label: `Active${c ? ` · ${c.active}` : ''}` },
-            { value: 'ARCHIVED', label: `Archived${c ? ` · ${c.archived}` : ''}` },
-            { value: 'ALL', label: `All${c ? ` · ${c.active + c.archived}` : ''}` },
+            {
+              value: 'ACTIVE',
+              label:
+                lang === 'fa'
+                  ? `فعال${c ? ` · ${c.active}` : ''}`
+                  : `Active${c ? ` · ${c.active}` : ''}`,
+            },
+            {
+              value: 'ARCHIVED',
+              label:
+                lang === 'fa'
+                  ? `آرشیو شده${c ? ` · ${c.archived}` : ''}`
+                  : `Archived${c ? ` · ${c.archived}` : ''}`,
+            },
+            {
+              value: 'ALL',
+              label:
+                lang === 'fa'
+                  ? `همه${c ? ` · ${c.active + c.archived}` : ''}`
+                  : `All${c ? ` · ${c.active + c.archived}` : ''}`,
+            },
           ]}
           compact
         />
@@ -100,10 +130,11 @@ export function ProjectsPage() {
           align="start"
           trigger={
             <Button variant="secondary" trailingIcon="down" className="h-9 px-3">
-              Sort: {SORTS.find((s) => s.value === sort)!.label}
+              {lang === 'fa' ? 'مرتب‌سازی: ' : 'Sort: '}
+              {sorts.find((s) => s.value === sort)!.label}
             </Button>
           }
-          items={SORTS.map((s) => ({
+          items={sorts.map((s) => ({
             key: s.value,
             label: s.label,
             selected: sort === s.value,
@@ -113,7 +144,7 @@ export function ProjectsPage() {
         <SearchField
           value={q}
           onChange={(v) => set('q', v)}
-          label="Search projects"
+          label={lang === 'fa' ? 'جستجوی پروژه‌ها' : 'Search projects'}
           testId="project-search"
           className="min-w-0 flex-1 md:max-w-64 md:flex-none"
         />
@@ -123,33 +154,50 @@ export function ProjectsPage() {
         {list.isPending ? (
           <ListSkeleton rows={4} />
         ) : list.isError ? (
-          <ErrorState title="Couldn’t load your projects." onRetry={() => void list.refetch()} />
+          <ErrorState
+            title={lang === 'fa' ? 'بارگیری پروژه‌ها امکان‌پذیر نبود.' : 'Couldn’t load your projects.'}
+            onRetry={() => void list.refetch()}
+          />
         ) : list.data.length === 0 ? (
           q || status !== 'ACTIVE' ? (
             <EmptyState
               title={
                 q
-                  ? 'No projects match that search.'
+                  ? lang === 'fa'
+                    ? 'هیچ پروژه‌ای با جستجو مطابقت ندارد.'
+                    : 'No projects match that search.'
                   : status === 'ARCHIVED'
-                    ? 'No archived projects.'
-                    : 'No projects here.'
+                    ? lang === 'fa'
+                      ? 'هیچ پروژه آرشیو شده‌ای وجود ندارد.'
+                      : 'No archived projects.'
+                    : lang === 'fa'
+                      ? 'هیچ پروژه‌ای اینجا نیست.'
+                      : 'No projects here.'
               }
-              action={<Button onClick={() => setSp({}, { replace: true })}>Clear filters</Button>}
+              action={
+                <Button onClick={() => setSp({}, { replace: true })}>
+                  {lang === 'fa' ? 'پاک کردن فیلترها' : 'Clear filters'}
+                </Button>
+              }
             />
           ) : (
             <EmptyState
-              title="A home for the things that matter."
+              title={
+                lang === 'fa' ? 'مکانی برای کارهای با اهمیت.' : 'A home for the things that matter.'
+              }
               action={
                 <Button
                   variant="primary"
                   leadingIcon="add"
                   onClick={() => nav('/projects/new?from=/projects')}
                 >
-                  Add your first project
+                  {lang === 'fa' ? 'اولین پروژه خود را بسازید' : 'Add your first project'}
                 </Button>
               }
             >
-              Projects group related tasks, with progress you can see at a glance.
+              {lang === 'fa'
+                ? 'پروژه‌ها وظایف مرتبط را گروه‌بندی می‌کنند و پیشرفت کارها در یک نگاه مشخص است.'
+                : 'Projects group related tasks, with progress you can see at a glance.'}
             </EmptyState>
           )
         ) : (

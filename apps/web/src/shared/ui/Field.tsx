@@ -78,13 +78,13 @@ export const TextField = forwardRef<
             control,
             state(error),
             'h-(--w-control-h) px-3.5',
-            endAdornment && 'pr-20',
+            endAdornment && 'pr-20 rtl:pr-3.5 rtl:pl-20',
             className,
           )}
           {...rest}
         />
         {endAdornment ? (
-          <div className="absolute inset-y-0 right-1.5 flex items-center">{endAdornment}</div>
+          <div className="absolute inset-y-0 right-1.5 rtl:right-auto rtl:left-1.5 flex items-center">{endAdornment}</div>
         ) : null}
       </div>
     </FieldShell>
@@ -132,7 +132,7 @@ export const Select = forwardRef<
           className={cn(
             control,
             state(error),
-            'h-(--w-control-h) appearance-none pl-3.5 pr-10',
+            'h-(--w-control-h) appearance-none pl-3.5 pr-10 rtl:pr-3.5 rtl:pl-10 text-left rtl:text-right',
             className,
           )}
           {...rest}
@@ -141,7 +141,7 @@ export const Select = forwardRef<
         </select>
         <Icon
           name="down"
-          className="text-ink-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+          className="text-ink-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rtl:right-auto rtl:left-3"
         />
       </div>
     </FieldShell>

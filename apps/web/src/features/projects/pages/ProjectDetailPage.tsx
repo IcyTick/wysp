@@ -3,7 +3,8 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import type { TaskDto } from '@wysp/shared';
 import { PageContainer, PageHeader, SplitLayout } from '@/layouts';
 import { ApiError } from '@/shared/api/client';
-import { formatMedium } from '@/shared/lib/dates';
+import { formatMedium, toPersianDigits } from '@/shared/lib/dates';
+import { useT } from '@/shared/lib/i18n';
 import {
   Badge,
   Button,
@@ -34,8 +35,11 @@ import { useDeleteProject, useProject, useUpdateProject } from '../hooks/queries
 
 /** A project's tasks (grouped by category), progress and metadata, with the task panel beside them. */
 export function ProjectDetailPage() {
+  const { t, lang } = useT();
   const { projectId = '' } = useParams();
   const nav = useNavigate();
+  const location = useLocation();
+  const from = encodeURIComponent(location.pathname + location.search);
   const toast = useToast();
   const today = useToday();
   const actions = useTaskActions();
@@ -95,16 +99,28 @@ export function ProjectDetailPage() {
     return (
       <PageContainer>
         <ErrorState
-          title={gone ? 'We couldn’t find that project.' : 'Couldn’t load this project.'}
-          message={gone ? 'It may have been deleted.' : undefined}
+          title={
+            gone
+              ? lang === 'fa'
+                ? 'پروژه مورد نظر یافت نشد.'
+                : 'We couldn’t find that project.'
+              : lang === 'fa'
+                ? 'بارگیری این پروژه امکان‌پذیر نبود.'
+                : 'Couldn’t load this project.'
+          }
+          message={
+            gone
+              ? lang === 'fa'
+                ? 'ممکن است حذف شده باشد.'
+                : 'It may have been deleted.'
+              : undefined
+          }
           onRetry={gone ? () => nav('/projects') : () => void refetch()}
         />
       </PageContainer>
     );
   }
 
-  const location = useLocation();
-  const from = encodeURIComponent(location.pathname + location.search);
   const addTask = () =>
     nav(
       `/tasks/new?project=${project.id}${!role.isPersonal ? `&groupId=${project.groupId}` : ''}&from=${from}`,
@@ -131,16 +147,27 @@ export function ProjectDetailPage() {
       {
         onSuccess: (p) =>
           toast.show({
-            title: p.status === 'ARCHIVED' ? 'Project archived' : 'Project restored',
+            title:
+              p.status === 'ARCHIVED'
+                ? lang === 'fa'
+                  ? 'پروژه آرشیو شد'
+                  : 'Project archived'
+                : lang === 'fa'
+                  ? 'پروژه بازگردانی شد'
+                  : 'Project restored',
             description:
               p.status === 'ARCHIVED'
-                ? 'Its tasks are hidden from Active lists.'
-                : `${p.name} is active again.`,
+                ? lang === 'fa'
+                  ? 'وظایف آن از لیست‌های فعال پنهان شدند.'
+                  : 'Its tasks are hidden from Active lists.'
+                : lang === 'fa'
+                  ? `${p.name} دوباره فعال است.`
+                  : `${p.name} is active again.`,
           }),
         onError: (e) =>
           toast.show({
             tone: 'error',
-            title: 'Couldn’t update the project',
+            title: lang === 'fa' ? 'به‌روزرسانی پروژه ناموفق بود' : 'Couldn’t update the project',
             description: e instanceof ApiError ? e.message : undefined,
           }),
       },
@@ -152,10 +179,10 @@ export function ProjectDetailPage() {
         to="/projects"
         className="text-meta text-link rounded-chip mb-4 inline-flex items-center gap-1 font-medium md:hidden"
       >
-        <Icon name="back" size="sm" /> Projects
+        <Icon name="back" size="sm" /> {t('nav.projects')}
       </Link>
       <PageHeader
-        eyebrow="Project"
+        eyebrow={lang === 'fa' ? 'پروژه' : 'Project'}
         title={project.name}
         titleAdornment={
           <span
@@ -173,7 +200,7 @@ export function ProjectDetailPage() {
                 onClick={() => nav(`/projects/${project.id}/edit?from=${from}`)}
                 data-testid="project-edit"
               >
-                Edit project
+                {lang === 'fa' ? 'ویرایش پروژه' : 'Edit project'}
               </Button>
               <Button
                 className="max-md:flex-1"
@@ -182,13 +209,13 @@ export function ProjectDetailPage() {
                 onClick={addTask}
                 data-testid="add-task"
               >
-                Add task
+                {t('tasks.add')}
               </Button>
               <DropdownMenu
                 trigger={
                   <IconButton
                     icon="more"
-                    label="Project actions"
+                    label={t('common.actions')}
                     variant="outline"
                     tooltip={false}
                   />
@@ -196,13 +223,20 @@ export function ProjectDetailPage() {
                 items={[
                   {
                     key: 'archive',
-                    label: project.status === 'ACTIVE' ? 'Archive project' : 'Restore project',
+                    label:
+                      project.status === 'ACTIVE'
+                        ? lang === 'fa'
+                          ? 'آرشیو پروژه'
+                          : 'Archive project'
+                        : lang === 'fa'
+                          ? 'بازگردانی پروژه'
+                          : 'Restore project',
                     icon: 'folder',
                     onSelect: toggleArchive,
                   },
                   {
                     key: 'delete',
-                    label: 'Delete project…',
+                    label: lang === 'fa' ? 'حذف پروژه…' : 'Delete project…',
                     icon: 'delete',
                     destructive: true,
                     onSelect: () => setConfirm(true),
@@ -216,19 +250,36 @@ export function ProjectDetailPage() {
 
       <div className="mt-4 flex flex-wrap items-center gap-2" data-testid="project-meta">
         <Badge variant={project.status === 'ACTIVE' ? 'primary' : 'neutral'} icon="folder">
-          {project.status === 'ACTIVE' ? 'Active' : 'Archived'}
+          {project.status === 'ACTIVE'
+            ? lang === 'fa'
+              ? 'فعال'
+              : 'Active'
+            : lang === 'fa'
+              ? 'آرشیو شده'
+              : 'Archived'}
         </Badge>
         {project.stats.inProgress ? (
-          <Badge variant="lavender">{project.stats.inProgress} in progress</Badge>
+          <Badge variant="lavender">
+            {lang === 'fa'
+              ? `${project.stats.inProgress} در حال انجام`
+              : `${project.stats.inProgress} in progress`}
+          </Badge>
         ) : null}
         {project.stats.nextDueDate ? (
           <Badge variant="amber" icon="upcoming">
-            Next due {formatMedium(project.stats.nextDueDate)}
+            {lang === 'fa'
+              ? `سررسید بعدی ${formatMedium(project.stats.nextDueDate, lang)}`
+              : `Next due ${formatMedium(project.stats.nextDueDate)}`}
           </Badge>
         ) : null}
         <span className="text-caption text-ink-subtle">
-          Created {formatMedium(project.createdAt.slice(0, 10))}
-          {project.createdBy ? ` by ${project.createdBy.name}` : ''}
+          {lang === 'fa'
+            ? `ایجاد شده در ${formatMedium(project.createdAt.slice(0, 10), lang)}${
+                project.createdBy ? ` توسط ${project.createdBy.name}` : ''
+              }`
+            : `Created ${formatMedium(project.createdAt.slice(0, 10))}${
+                project.createdBy ? ` by ${project.createdBy.name}` : ''
+              }`}
         </span>
       </div>
 
@@ -236,7 +287,11 @@ export function ProjectDetailPage() {
         <Progress
           value={project.doneCount}
           max={project.taskCount}
-          label={`${project.doneCount} of ${project.taskCount} tasks complete · ${project.openTaskCount} open`}
+          label={
+            lang === 'fa'
+              ? `${project.doneCount} از ${project.taskCount} وظیفه انجام شده · ${project.openTaskCount} باز`
+              : `${project.doneCount} of ${project.taskCount} tasks complete · ${project.openTaskCount} open`
+          }
         />
       </div>
 
@@ -264,30 +319,38 @@ export function ProjectDetailPage() {
         <SplitLayout
           panelOpen={!!taskId}
           onClosePanel={close}
-          panelTitle="Task details"
+          panelTitle={t('tasks.details')}
           panel={taskId ? <TaskDetailPanel taskId={taskId} onClose={close} /> : null}
         >
           {openList.isPending ? (
             <ListSkeleton rows={4} />
           ) : openList.isError ? (
             <ErrorState
-              title="Couldn’t load this project’s tasks."
+              title={
+                lang === 'fa'
+                  ? 'بارگیری وظایف این پروژه ممکن نبود.'
+                  : 'Couldn’t load this project’s tasks.'
+              }
               onRetry={() => void openList.refetch()}
             />
           ) : openList.items.length === 0 && doneList.total === 0 ? (
             <EmptyState
-              title="No tasks yet."
+              title={lang === 'fa' ? 'هنوز وظیفه‌ای وجود ندارد.' : 'No tasks yet.'}
               action={
                 role.isAdmin ? (
                   <Button variant="primary" leadingIcon="add" onClick={addTask}>
-                    Add the first task
+                    {lang === 'fa' ? 'اولین وظیفه را اضافه کنید' : 'Add the first task'}
                   </Button>
                 ) : undefined
               }
             >
               {role.isAdmin
-                ? 'Add a task to start this project.'
-                : 'Group admins add tasks to this project.'}
+                ? lang === 'fa'
+                  ? 'برای شروع این پروژه یک وظیفه اضافه کنید.'
+                  : 'Add a task to start this project.'
+                : lang === 'fa'
+                  ? 'مدیران گروه به این پروژه وظیفه اضافه می‌کنند.'
+                  : 'Group admins add tasks to this project.'}
             </EmptyState>
           ) : (
             <>
@@ -295,7 +358,7 @@ export function ProjectDetailPage() {
                 <TaskSection
                   key={cat || 'none'}
                   testId="project-category"
-                  title={cat || 'Tasks'}
+                  title={cat || (lang === 'fa' ? 'وظایف' : 'Tasks')}
                   count={tasks.length}
                 >
                   {tasks.map(row)}
@@ -303,7 +366,9 @@ export function ProjectDetailPage() {
               ))}
               {openList.items.length === 0 ? (
                 <p className="text-body text-ink-muted">
-                  Nothing open. Every task in this project is complete.
+                  {lang === 'fa'
+                    ? 'وظیفه‌ای باز نیست. تمام وظایف این پروژه تکمیل شده‌اند.'
+                    : 'Nothing open. Every task in this project is complete.'}
                 </p>
               ) : null}
               {openList.hasNextPage ? (
@@ -312,7 +377,7 @@ export function ProjectDetailPage() {
                     loading={openList.isFetchingNextPage}
                     onClick={() => void openList.fetchNextPage()}
                   >
-                    Show more
+                    {lang === 'fa' ? 'نمایش بیشتر' : 'Show more'}
                   </Button>
                 </div>
               ) : null}
@@ -323,7 +388,8 @@ export function ProjectDetailPage() {
                   className="text-meta text-link rounded-chip mt-6 inline-flex items-center gap-2 font-medium"
                   data-testid="add-task-inline"
                 >
-                  <Icon name="add" size="sm" /> Add a task to this project
+                  <Icon name="add" size="sm" />{' '}
+                  {lang === 'fa' ? 'افزودن وظیفه به این پروژه' : 'Add a task to this project'}
                 </button>
               ) : null}
               {doneList.total > 0 ? (
@@ -334,8 +400,14 @@ export function ProjectDetailPage() {
                     onClick={() => setShowDone((s) => !s)}
                     className="text-body rounded-chip flex items-center gap-2 font-semibold"
                   >
-                    <Icon name={showDone ? 'down' : 'forward'} size="sm" /> Completed tasks{' '}
-                    <span className="text-ink-muted font-normal">{doneList.total}</span>
+                    <Icon
+                      name={showDone ? 'down' : 'forward'}
+                      size="sm"
+                    />{' '}
+                    {lang === 'fa' ? 'وظایف انجام‌شده' : 'Completed tasks'}{' '}
+                    <span className="text-ink-muted font-normal">
+                      {lang === 'fa' ? toPersianDigits(doneList.total) : doneList.total}
+                    </span>
                   </button>
                   {showDone ? (
                     <ul className="m-0 mt-3 flex list-none flex-col p-0 px-1">
@@ -362,8 +434,11 @@ export function ProjectDetailPage() {
                 replace: true,
                 state: {
                   notice: {
-                    title: 'Project deleted',
-                    body: `${project.name} was deleted. ${r.movedToInbox} task${r.movedToInbox === 1 ? '' : 's'} moved to your Inbox.`,
+                    title: lang === 'fa' ? 'پروژه حذف شد' : 'Project deleted',
+                    body:
+                      lang === 'fa'
+                        ? `پروژه «${project.name}» حذف شد. ${r.movedToInbox} وظیفه به صندوق ورودی منتقل شد.`
+                        : `${project.name} was deleted. ${r.movedToInbox} task${r.movedToInbox === 1 ? '' : 's'} moved to your Inbox.`,
                   },
                 },
               });
@@ -372,7 +447,7 @@ export function ProjectDetailPage() {
               setConfirm(false);
               toast.show({
                 tone: 'error',
-                title: 'Couldn’t delete the project',
+                title: lang === 'fa' ? 'حذف پروژه ناموفق بود' : 'Couldn’t delete the project',
                 description: e instanceof ApiError ? e.message : undefined,
               });
             },

@@ -1,5 +1,6 @@
 import { PageContainer, PageHeader, SplitLayout } from '@/layouts';
 import { Button, EmptyState, ErrorState, Icon, ListSkeleton } from '@/shared/ui';
+import { useT } from '@/shared/lib/i18n';
 import { BatchActionBar } from '../components/BatchActionBar';
 import { QuickCapture } from '../components/QuickCapture';
 import { TaskDetailPanel } from '../components/TaskDetailPanel';
@@ -15,6 +16,7 @@ import { useTaskFilters } from '../lib/filters';
 export function InboxPage() {
   const today = useToday();
   const actions = useTaskActions();
+  const { t, language } = useT();
   const { taskId, open, close } = useOpenTask();
   const { filters, set, reset, isActive, query } = useTaskFilters({
     sort: 'created',
@@ -27,9 +29,9 @@ export function InboxPage() {
   return (
     <PageContainer>
       <PageHeader
-        title="Inbox"
+        title={t('inboxTitle', 'Inbox')}
         titleAdornment={<Icon name="inbox" className="text-ink-muted" />}
-        subtitle="Capture now. Make sense of it when you’re ready."
+        subtitle={t('inboxSubtitle', 'Capture now. Make sense of it when you’re ready.')}
       />
       <div className="mt-8">
         <QuickCapture />
@@ -41,7 +43,7 @@ export function InboxPage() {
           reset={reset}
           isActive={isActive}
           total={list.total}
-          searchLabel="Search inbox"
+          searchLabel={language === 'fa' ? 'جستجوی صندوق ورودی' : 'Search inbox'}
           show={{ status: true, project: false }}
           compact
           sortKeys={['created', 'due', 'priority', 'title']}
@@ -58,35 +60,46 @@ export function InboxPage() {
         <SplitLayout
           panelOpen={!!taskId}
           onClosePanel={close}
-          panelTitle="Task details"
+          panelTitle={t('taskDetails', 'Task details')}
           panel={taskId ? <TaskDetailPanel taskId={taskId} onClose={close} /> : null}
         >
           <h2 className="text-body mb-2 flex items-baseline justify-between font-semibold">
             <span>
-              <span className="max-md:hidden">Captured tasks</span>
-              <span className="md:hidden">Unsorted thoughts · {list.total}</span>
+              <span className="max-md:hidden">
+                {language === 'fa' ? 'وظایف ثبت‌شده' : 'Captured tasks'}
+              </span>
+              <span className="md:hidden">
+                {language === 'fa' ? `افکار نامرتب · ${list.total}` : `Unsorted thoughts · ${list.total}`}
+              </span>
             </span>
             <span className="text-caption text-ink-muted font-normal">
               {filters.sort === 'created'
                 ? filters.order === 'desc'
-                  ? 'Newest first'
-                  : 'Oldest first'
+                  ? language === 'fa'
+                    ? 'جدیدترین اول'
+                    : 'Newest first'
+                  : language === 'fa'
+                    ? 'قدیمی‌ترین اول'
+                    : 'Oldest first'
                 : ''}
             </span>
           </h2>
           {list.isPending ? (
             <ListSkeleton rows={4} />
           ) : list.isError ? (
-            <ErrorState title="Couldn’t load your inbox." onRetry={() => void list.refetch()} />
+            <ErrorState
+              title={language === 'fa' ? 'بارگذاری صندوق ورودی با خطا مواجه شد.' : 'Couldn’t load your inbox.'}
+              onRetry={() => void list.refetch()}
+            />
           ) : list.items.length === 0 ? (
             isActive ? (
               <EmptyState
-                title="Nothing matches those filters."
-                action={<Button onClick={reset}>Clear filters</Button>}
+                title={t('emptyFiltersTitle', 'Nothing matches those filters.')}
+                action={<Button onClick={reset}>{t('clearFilters', 'Clear filters')}</Button>}
               />
             ) : (
-              <EmptyState title="Your inbox is clear.">
-                A thought can be enough. Capture one above whenever it comes.
+              <EmptyState title={t('emptyInboxTitle', 'Your inbox is clear.')}>
+                {t('emptyInboxMsg', 'A thought can be enough. Capture one above whenever it comes.')}
               </EmptyState>
             )
           ) : (
@@ -115,12 +128,14 @@ export function InboxPage() {
                     loading={list.isFetchingNextPage}
                     onClick={() => void list.fetchNextPage()}
                   >
-                    Show more
+                    {t('showMore', 'Show more')}
                   </Button>
                 </div>
               ) : null}
               <p className="text-caption text-ink-subtle mt-6">
-                A thought can be enough. Add a date or #project whenever you’re ready.
+                {language === 'fa'
+                  ? 'یک فکر ساده هم کافیست. هر زمان آماده بودید تاریخ یا #پروژه را به آن اضافه کنید.'
+                  : 'A thought can be enough. Add a date or #project whenever you’re ready.'}
               </p>
             </>
           )}

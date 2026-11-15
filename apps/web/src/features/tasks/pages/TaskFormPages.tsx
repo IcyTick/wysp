@@ -3,7 +3,11 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import type { TaskDto } from '@wysp/shared';
 import { PageContainer, PageHeader } from '@/layouts';
 import { ApiError } from '@/shared/api/client';
+import { formatShort } from '@/shared/lib/dates';
+import { useT } from '@/shared/lib/i18n';
 import { Button, ErrorState, Icon, Skeleton, useToast } from '@/shared/ui';
+import { useUser } from '@/features/auth/api/session';
+import { useGroup } from '@/features/groups/hooks/queries';
 import { ConfirmDeleteDialog } from '../components/ConfirmDeleteDialog';
 import {
   TaskForm,
@@ -19,36 +23,32 @@ import {
   useUndeleteTask,
   useUpdateTask,
 } from '../hooks/queries';
-import { formatShort } from '@/shared/lib/dates';
-import { useUser } from '@/features/auth/api/session';
-import { useGroup } from '@/features/groups/hooks/queries';
 
 /** Only same-app paths are honoured for ?from= (no open redirects). */
 const safeFrom = (from: string | null) =>
   from && from.startsWith('/') && !from.startsWith('//') ? from : '/today';
-const backLabel = (from: string) =>
-  from.startsWith('/inbox')
-    ? 'Inbox'
-    : from.startsWith('/upcoming')
-      ? 'Upcoming'
-      : from.startsWith('/projects')
-        ? 'Project'
-        : from.startsWith('/groups')
-          ? 'Group'
-          : 'Today';
+const getBackLabel = (from: string, lang: string) => {
+  if (from.startsWith('/inbox')) return lang === 'fa' ? 'صندوق ورودی' : 'Inbox';
+  if (from.startsWith('/upcoming')) return lang === 'fa' ? 'آینده' : 'Upcoming';
+  if (from.startsWith('/projects')) return lang === 'fa' ? 'پروژه‌ها' : 'Projects';
+  if (from.startsWith('/groups')) return lang === 'fa' ? 'گروه‌ها' : 'Groups';
+  return lang === 'fa' ? 'امروز' : 'Today';
+};
 
 function BackLink({ to }: { to: string }) {
+  const { lang } = useT();
   return (
     <Link
       to={to}
       className="text-meta text-link rounded-chip mb-4 inline-flex items-center gap-1 font-medium md:hidden"
     >
-      <Icon name="back" size="sm" /> {backLabel(to)}
+      <Icon name="back" size="sm" /> {getBackLabel(to, lang)}
     </Link>
   );
 }
 
 export function AddTaskPage() {
+  const { t, lang } = useT();
   const [sp] = useSearchParams();
   const location = useLocation();
   const nav = useNavigate();
@@ -95,9 +95,17 @@ export function AddTaskPage() {
     <PageContainer className="md:max-w-3xl lg:max-w-4xl">
       <BackLink to={from} />
       <PageHeader
-        eyebrow={`Task · ${group.data?.name ?? 'Personal workspace'}`}
-        title="Add task"
-        subtitle="Capture a task today, then choose where it belongs."
+        eyebrow={
+          lang === 'fa'
+            ? `وظیفه · ${group.data?.name ?? 'فضای کاری شخصی'}`
+            : `Task · ${group.data?.name ?? 'Personal workspace'}`
+        }
+        title={t('tasks.add')}
+        subtitle={
+          lang === 'fa'
+            ? 'امروز یک وظیفه ثبت کنید، سپس مشخص کنید به کجا تعلق دارد.'
+            : 'Capture a task today, then choose where it belongs.'
+        }
       />
       <div className="mt-8">
         <TaskForm
@@ -110,7 +118,7 @@ export function AddTaskPage() {
           onCancel={() => returnToPrevious()}
           onSubmit={async (v, repeatConfig) => {
             if (repeatConfig?.enabled) {
-              const instances = generateRepeatingInstances(v, repeatConfig);
+              const instances = generateRepeatingInstances(v, repeatConfig, lang);
               const created: TaskDto[] = [];
               for (const inst of instances) {
                 const createdTask = await create.mutateAsync({ ...toInput(inst), groupId });
@@ -118,10 +126,13 @@ export function AddTaskPage() {
               }
               return () => {
                 toast.show({
-                  title: `${created.length} repeating tasks created`,
+                  title:
+                    lang === 'fa'
+                      ? `${created.length} وظیفه تکرارشونده ایجاد شد`
+                      : `${created.length} repeating tasks created`,
                   description: `${created[0]?.title} through ${created[created.length - 1]?.title}`,
                   action: {
-                    label: 'Undo all',
+                    label: lang === 'fa' ? 'واگرد همه' : 'Undo all',
                     onClick: () => {
                       for (const t of created) {
                         remove.mutate(t.id, { onError: () => undefined });
@@ -135,16 +146,16 @@ export function AddTaskPage() {
             const task = await create.mutateAsync({ ...toInput(v), groupId });
             return () => {
               toast.show({
-                title: 'Task added',
+                title: lang === 'fa' ? 'وظیفه افزوده شد' : 'Task added',
                 description: [
                   task.title,
-                  task.project?.name ?? 'Inbox',
-                  task.dueDate ? formatShort(task.dueDate) : null,
+                  task.project?.name ?? (lang === 'fa' ? 'صندوق ورودی' : 'Inbox'),
+                  task.dueDate ? formatShort(task.dueDate, lang) : null,
                 ]
                   .filter(Boolean)
                   .join(' · '),
                 action: {
-                  label: 'Undo',
+                  label: lang === 'fa' ? 'واگرد' : 'Undo',
                   onClick: () => remove.mutate(task.id, { onError: () => undefined }),
                 },
               });
@@ -159,6 +170,7 @@ export function AddTaskPage() {
 }
 
 export function EditTaskPage() {
+  const { t, lang } = useT();
   const { taskId = '' } = useParams();
   const [sp] = useSearchParams();
   const location = useLocation();
@@ -209,13 +221,27 @@ export function EditTaskPage() {
     return (
       <PageContainer>
         <ErrorState
-          title={gone ? 'We couldn’t find that task.' : 'Couldn’t load this task.'}
-          message={gone ? 'It may have been deleted.' : undefined}
+          title={
+            gone
+              ? lang === 'fa'
+                ? 'وظیفه مورد نظر پیدا نشد.'
+                : 'We couldn’t find that task.'
+              : lang === 'fa'
+                ? 'بارگیری این وظیفه امکان‌پذیر نبود.'
+                : 'Couldn’t load this task.'
+          }
+          message={
+            gone
+              ? lang === 'fa'
+                ? 'ممکن است حذف شده باشد.'
+                : 'It may have been deleted.'
+              : undefined
+          }
           onRetry={gone ? () => returnToPrevious() : () => void refetch()}
         />
         {gone ? (
           <Button className="mt-4" onClick={() => returnToPrevious()}>
-            Back to {backLabel(from)}
+            {lang === 'fa' ? `بازگشت به ${getBackLabel(from, lang)}` : `Back to ${getBackLabel(from, lang)}`}
           </Button>
         ) : null}
       </PageContainer>
@@ -226,9 +252,17 @@ export function EditTaskPage() {
     <PageContainer className="md:max-w-3xl lg:max-w-4xl">
       <BackLink to={from} />
       <PageHeader
-        eyebrow={`Task · ${taskGroup.data?.name ?? 'Details'}`}
-        title="Edit task"
-        subtitle="Review and update the existing task."
+        eyebrow={
+          lang === 'fa'
+            ? `وظیفه · ${taskGroup.data?.name ?? 'جزئیات'}`
+            : `Task · ${taskGroup.data?.name ?? 'Details'}`
+        }
+        title={t('tasks.edit')}
+        subtitle={
+          lang === 'fa'
+            ? 'بررسی و به‌روزرسانی وظیفه موجود.'
+            : 'Review and update the existing task.'
+        }
       />
       <div className="mt-8">
         <TaskForm
@@ -246,7 +280,13 @@ export function EditTaskPage() {
           onSubmit={async (v) => {
             await update.mutateAsync({ id: task.id, input: toInput(v) });
             return () => {
-              toast.show({ title: 'Changes saved', description: `${v.title.trim()} was updated.` });
+              toast.show({
+                title: lang === 'fa' ? 'تغییرات ذخیره شد' : 'Changes saved',
+                description:
+                  lang === 'fa'
+                    ? `وظیفه «${v.title.trim()}» به‌روزرسانی شد.`
+                    : `${v.title.trim()} was updated.`,
+              });
               returnToPrevious();
             };
           }}
@@ -260,9 +300,15 @@ export function EditTaskPage() {
           remove.mutate(task.id, {
             onSuccess: () => {
               toast.show({
-                title: 'Task deleted',
-                description: `${task.title} was removed.`,
-                action: { label: 'Undo', onClick: () => undelete.mutate(task.id) },
+                title: lang === 'fa' ? 'وظیفه حذف شد' : 'Task deleted',
+                description:
+                  lang === 'fa'
+                    ? `وظیفه «${task.title}» حذف شد.`
+                    : `${task.title} was removed.`,
+                action: {
+                  label: lang === 'fa' ? 'واگرد' : 'Undo',
+                  onClick: () => undelete.mutate(task.id),
+                },
               });
               leaving.current = true;
               returnToPrevious(true);
@@ -270,7 +316,7 @@ export function EditTaskPage() {
             onError: (e) =>
               toast.show({
                 tone: 'error',
-                title: 'Couldn’t delete the task',
+                title: lang === 'fa' ? 'حذف وظیفه ناموفق بود' : 'Couldn’t delete the task',
                 description: e instanceof ApiError ? e.message : undefined,
               }),
           })

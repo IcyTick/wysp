@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
+import { useT } from '@/shared/lib/i18n';
 import { Icon, type IconName } from './icons';
 import { IconButton } from './IconButton';
 
@@ -45,6 +46,7 @@ export function Dialog({
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descId = useId();
+  const { t } = useT();
 
   useEffect(() => {
     const el = ref.current;
@@ -76,10 +78,10 @@ export function Dialog({
       {open ? (
         <div className="relative p-6">
           {showClose ? (
-            <div className="absolute right-3 top-3">
+            <div className="absolute right-3 top-3 rtl:right-auto rtl:left-3">
               <IconButton
                 icon="close"
-                label="Close"
+                label={t('close', 'Close')}
                 variant="ghost"
                 tooltip={false}
                 onClick={onClose}

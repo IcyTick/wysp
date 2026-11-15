@@ -1,5 +1,6 @@
 import type { ProjectDetailDto } from '@wysp/shared';
 import { Button, Dialog } from '@/shared/ui';
+import { useT } from '@/shared/lib/i18n';
 
 /** Deleting a project never deletes work: Cancel is the safe default and the dialog says where tasks go. */
 export function ProjectDeleteDialog({
@@ -15,6 +16,7 @@ export function ProjectDeleteDialog({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const { t, lang } = useT();
   const n = project.taskCount;
   return (
     <Dialog
@@ -22,12 +24,16 @@ export function ProjectDeleteDialog({
       onClose={onClose}
       icon="delete"
       tone="danger"
-      title="Delete this project?"
-      description={`Delete “${project.name}”? ${n ? `Its ${n} task${n === 1 ? '' : 's'} (including completed history) will move to your Inbox.` : 'It has no tasks.'} This can’t be undone.`}
+      title={lang === 'fa' ? 'حذف این پروژه؟' : 'Delete this project?'}
+      description={
+        lang === 'fa'
+          ? `پروژه «${project.name}» حذف شود؟ ${n ? `${n} وظیفه آن (از جمله سابقه کارهای تکمیل‌شده) به صندوق ورودی منتقل می‌شوند.` : 'این پروژه هیچ وظیفه‌ای ندارد.'} این اقدام غیرقابل بازگشت است.`
+          : `Delete “${project.name}”? ${n ? `Its ${n} task${n === 1 ? '' : 's'} (including completed history) will move to your Inbox.` : 'It has no tasks.'} This can’t be undone.`
+      }
       actions={
         <>
           <Button autoFocus onClick={onClose}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             variant="danger"
@@ -35,7 +41,7 @@ export function ProjectDeleteDialog({
             onClick={onConfirm}
             data-testid="confirm-delete-project"
           >
-            Delete project
+            {lang === 'fa' ? 'حذف پروژه' : 'Delete project'}
           </Button>
         </>
       }
