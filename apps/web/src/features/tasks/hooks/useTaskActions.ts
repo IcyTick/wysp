@@ -1,11 +1,20 @@
 import { useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import type { TaskDto, TaskStatus } from '@wysp/shared';
 import { ApiError } from '@/shared/api/client';
 import { useT } from '@/shared/lib/i18n';
 import { useToast } from '@/shared/ui';
+import { verifyTaskAccess } from '../lib/task-access';
 import { getTaskErrorCopy, isTaskDeletedError, isTaskStaleError } from '../lib/task-errors';
-import { useDeleteTask, useSetDone, useUpdateTask } from './queries';
+import {
+  invalidateTaskLists,
+  removeTaskFromCaches,
+  taskKeys,
+  useDeleteTask,
+  useSetDone,
+  useUpdateTask,
+} from './queries';
 import { useOpenTask } from './useOpenTask';
 
 const reason = (e: unknown) => (e instanceof ApiError ? e.message : 'Please try again.');
@@ -16,6 +25,8 @@ const reason = (e: unknown) => (e instanceof ApiError ? e.message : 'Please try 
 export function useTaskActions() {
   const toast = useToast();
   const nav = useNavigate();
+  const location = useLocation();
+  const qc = useQueryClient();
   const { lang } = useT();
   const { taskId: openTaskId, close: closeOpenTask } = useOpenTask();
   const setDone = useSetDone();
@@ -26,7 +37,19 @@ export function useTaskActions() {
     (fallbackTitle: string, taskId?: string) => (e: unknown) => {
       if (isTaskDeletedError(e) || isTaskStaleError(e)) {
         const copy = getTaskErrorCopy(e, lang);
-        if (isTaskDeletedError(e) && taskId && openTaskId === taskId) {
+        if (taskId) {
+          if (isTaskDeletedError(e)) {
+            removeTaskFromCaches(qc, taskId);
+          } else {
+            void qc.invalidateQueries({ queryKey: taskKeys.detail(taskId) });
+          }
+          invalidateTaskLists(qc);
+        }
+        if (
+          isTaskDeletedError(e) &&
+          taskId &&
+          (openTaskId === taskId || new URLSearchParams(window.location.search).get('task') === taskId)
+        ) {
           closeOpenTask();
         }
         toast.show({ tone: 'error', title: copy.title, description: copy.message });
@@ -34,7 +57,7 @@ export function useTaskActions() {
       }
       toast.show({ tone: 'error', title: fallbackTitle, description: reason(e) });
     },
-    [toast, lang, openTaskId, closeOpenTask],
+    [toast, lang, qc, openTaskId, closeOpenTask],
   );
 
   const toggleDone = useCallback(
@@ -100,9 +123,28 @@ export function useTaskActions() {
   );
 
   const edit = useCallback(
-    (task: Pick<TaskDto, 'id' | 'updatedAt'>) =>
-      nav(`/tasks/${task.id}/edit`, { state: { expectedUpdatedAt: task.updatedAt } }),
-    [nav],
+    async (task: Pick<TaskDto, 'id' | 'updatedAt'>) => {
+      const verified = await verifyTaskAccess({
+        qc,
+        taskId: task.id,
+        expectedUpdatedAt: task.updatedAt,
+        lang,
+        toast,
+        onDeleted: () => {
+          const curParam = new URLSearchParams(window.location.search).get('task');
+          if (openTaskId === task.id || curParam === task.id) {
+            closeOpenTask();
+          }
+        },
+      });
+      if (!verified) return;
+
+      const currentFrom = encodeURIComponent(location.pathname + location.search);
+      nav(`/tasks/${verified.id}/edit?from=${currentFrom}`, {
+        state: { expectedUpdatedAt: verified.updatedAt },
+      });
+    },
+    [qc, lang, toast, openTaskId, closeOpenTask, nav, location.pathname, location.search],
   );
 
   const isBusy = setDone.isPending || update.isPending || remove.isPending;

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { PageContainer, PageHeader } from '@/layouts';
 import { ApiError } from '@/shared/api/client';
 import { formatShort } from '@/shared/lib/dates';
@@ -7,8 +8,22 @@ import { useT } from '@/shared/lib/i18n';
 import { Button, ErrorState, Icon, Skeleton, useToast } from '@/shared/ui';
 import { ConfirmDeleteDialog } from '../components/ConfirmDeleteDialog';
 import { TaskForm, emptyValues, toInput, valuesFromTask } from '../components/TaskForm';
-import { useCreateTask, useDeleteTask, useTask, useUpdateTask } from '../hooks/queries';
-import { getTaskErrorCopy, isTaskDeletedError, isTaskStaleError } from '../lib/task-errors';
+import {
+  invalidateTaskLists,
+  removeTaskFromCaches,
+  taskKeys,
+  useCreateTask,
+  useDeleteTask,
+  useTask,
+  useUpdateTask,
+} from '../hooks/queries';
+import {
+  getTaskErrorCopy,
+  hasTaskParam,
+  isTaskDeletedError,
+  isTaskStaleError,
+  stripTaskFromUrl,
+} from '../lib/task-errors';
 
 /** Only same-app paths in v0.2 are honoured for ?from=. */
 const safeFrom = (from: string | null) =>
@@ -121,27 +136,42 @@ export function EditTaskPage() {
   const [sp] = useSearchParams();
   const location = useLocation();
   const nav = useNavigate();
+  const qc = useQueryClient();
   const toast = useToast();
 
   const stateFrom = (location.state as { from?: string; expectedUpdatedAt?: string } | null)?.from;
-  const expectedUpdatedAt = (
+  const stateExpectedUpdatedAt = (
     location.state as { from?: string; expectedUpdatedAt?: string } | null
   )?.expectedUpdatedAt;
   const fromParam = sp.get('from') ?? stateFrom ?? null;
   const from = safeFrom(fromParam);
+  const safeFallbackUrl = stripTaskFromUrl(from, taskId);
   const hasHistory = typeof window !== 'undefined' && (window.history.state?.idx ?? 0) > 0;
 
-  const returnToPrevious = (replace = false) => {
+  const returnToPrevious = (
+    replace = false,
+    opts?: { savedUpdatedAt?: string; deleted?: boolean },
+  ) => {
+    const target = opts?.deleted ? safeFallbackUrl : from;
+    const navState =
+      opts?.savedUpdatedAt && hasTaskParam(target, taskId)
+        ? { expectedUpdatedAt: opts.savedUpdatedAt }
+        : undefined;
     if (fromParam) {
-      nav(from, { replace });
-    } else if (hasHistory) {
+      nav(target, { replace, state: navState });
+    } else if (hasHistory && !replace) {
       nav(-1);
     } else {
-      nav(from, { replace });
+      nav(target, { replace, state: navState });
     }
   };
 
-  const { data: task, isPending, isError, error, refetch } = useTask(taskId);
+  const [localUpdatedAt, setLocalUpdatedAt] = useState<string | null>(null);
+  const effectiveExpectedUpdatedAt = localUpdatedAt ?? stateExpectedUpdatedAt;
+  const { data: task, isPending, isFetching, isError, error, refetch } = useTask(
+    taskId,
+    effectiveExpectedUpdatedAt,
+  );
   const update = useUpdateTask();
   const remove = useDeleteTask();
   const [confirm, setConfirm] = useState(false);
@@ -149,18 +179,26 @@ export function EditTaskPage() {
   const leaving = useRef(false);
   const loadedRef = useRef<{ id: string; updatedAt: string } | null>(null);
   const submittingSaveRef = useRef(false);
+  const handledInvalidRedirectRef = useRef(false);
 
   useEffect(() => {
     loadedRef.current = null;
+    handledInvalidRedirectRef.current = false;
+    setLocalUpdatedAt(null);
     setStaleConflict(false);
-  }, [taskId]);
+  }, [taskId, stateExpectedUpdatedAt]);
+
+  const versionMismatch = Boolean(
+    task &&
+      effectiveExpectedUpdatedAt &&
+      task.updatedAt !== effectiveExpectedUpdatedAt &&
+      !submittingSaveRef.current,
+  );
+  const invalidError = isError && (isTaskDeletedError(error) || isTaskStaleError(error));
+  const isBlocked = invalidError || staleConflict || versionMismatch;
 
   useEffect(() => {
-    if (!task) return;
-    if (expectedUpdatedAt && expectedUpdatedAt !== task.updatedAt && !submittingSaveRef.current) {
-      setStaleConflict(true);
-      return;
-    }
+    if (!task || isBlocked) return;
     if (
       loadedRef.current &&
       loadedRef.current.id === task.id &&
@@ -171,9 +209,39 @@ export function EditTaskPage() {
       return;
     }
     loadedRef.current = { id: task.id, updatedAt: task.updatedAt };
-  }, [task, expectedUpdatedAt]);
+  }, [task, isBlocked]);
 
-  if (isPending) {
+  useEffect(() => {
+    if (!isBlocked || handledInvalidRedirectRef.current) return;
+    handledInvalidRedirectRef.current = true;
+    leaving.current = true;
+
+    if (isError && isTaskDeletedError(error)) {
+      removeTaskFromCaches(qc, taskId);
+      invalidateTaskLists(qc);
+      const copy = getTaskErrorCopy(error, lang);
+      toast.show({ tone: 'error', title: copy.title, description: copy.message });
+    } else {
+      void qc.invalidateQueries({ queryKey: taskKeys.detail(taskId) });
+      invalidateTaskLists(qc);
+      const copy = isError
+        ? getTaskErrorCopy(error, lang)
+        : {
+            title: lang === 'fa' ? 'نسخه قدیمی وظیفه' : 'Outdated task version',
+            message:
+              lang === 'fa'
+                ? 'این وظیفه به نسخه جدیدتری ویرایش شده است. امکان دسترسی یا انتقال به نسخه قبلی وجود ندارد.'
+                : 'This task has been edited to a newer version. Redirecting to a previous version is not allowed.',
+          };
+      toast.show({ tone: 'error', title: copy.title, description: copy.message });
+    }
+
+    nav(safeFallbackUrl, { replace: true, state: null });
+  }, [isBlocked, isError, error, qc, taskId, lang, toast, nav, safeFallbackUrl]);
+
+  const awaitingInitialVerify = !loadedRef.current && (isPending || isFetching);
+
+  if (awaitingInitialVerify || isBlocked) {
     return (
       <PageContainer className="md:max-w-3xl lg:max-w-4xl" aria-busy="true">
         <Skeleton className="h-4 w-24" />
@@ -185,63 +253,19 @@ export function EditTaskPage() {
   }
   if (isError || !task) {
     leaving.current = true;
-    const gone = isTaskDeletedError(error);
     const copy = getTaskErrorCopy(error, lang);
     return (
       <PageContainer>
         <ErrorState
           title={copy.title}
           message={copy.message}
-          onRetry={gone ? undefined : () => void refetch()}
+          onRetry={() => void refetch()}
           action={
-            gone ? (
-              <Button onClick={() => returnToPrevious(true)} data-testid="back-from-deleted-task">
-                {lang === 'fa'
-                  ? `بازگشت به ${getBackLabel(from, lang)}`
-                  : `Back to ${getBackLabel(from, lang)}`}
-              </Button>
-            ) : undefined
-          }
-        />
-      </PageContainer>
-    );
-  }
-
-  if (staleConflict) {
-    leaving.current = true;
-    return (
-      <PageContainer>
-        <ErrorState
-          title={lang === 'fa' ? 'نسخه قدیمی وظیفه' : 'Outdated task version'}
-          message={
-            lang === 'fa'
-              ? 'این وظیفه به نسخه جدیدتری ویرایش شده است. امکان دسترسی یا ویرایش نسخه قبلی وجود ندارد.'
-              : 'This task has been edited to a newer version. You cannot access or edit a previous version.'
-          }
-          action={
-            <div className="flex flex-wrap justify-center gap-3">
-              <Button
-                variant="primary"
-                onClick={() => {
-                  leaving.current = false;
-                  loadedRef.current = null;
-                  setStaleConflict(false);
-                  nav(location.pathname + location.search, {
-                    replace: true,
-                    state: fromParam ? { from: fromParam } : null,
-                  });
-                  void refetch();
-                }}
-                data-testid="load-latest-edit"
-              >
-                {lang === 'fa' ? 'بارگذاری آخرین نسخه' : 'Load latest version'}
-              </Button>
-              <Button onClick={() => returnToPrevious(true)}>
-                {lang === 'fa'
-                  ? `بازگشت به ${getBackLabel(from, lang)}`
-                  : `Back to ${getBackLabel(from, lang)}`}
-              </Button>
-            </div>
+            <Button onClick={() => nav(safeFallbackUrl, { replace: true })}>
+              {lang === 'fa'
+                ? `بازگشت به ${getBackLabel(safeFallbackUrl, lang)}`
+                : `Back to ${getBackLabel(safeFallbackUrl, lang)}`}
+            </Button>
           }
         />
       </PageContainer>
@@ -272,12 +296,14 @@ export function EditTaskPage() {
           bypassRef={leaving}
           onSubmit={async (v) => {
             submittingSaveRef.current = true;
+            let savedTask;
             try {
-              const savedTask = await update.mutateAsync({
+              savedTask = await update.mutateAsync({
                 id: task.id,
                 input: { ...toInput(v), expectedUpdatedAt: task.updatedAt },
               });
               loadedRef.current = { id: savedTask.id, updatedAt: savedTask.updatedAt };
+              setLocalUpdatedAt(savedTask.updatedAt);
             } catch (err) {
               if (isTaskDeletedError(err)) {
                 leaving.current = true;
@@ -285,7 +311,6 @@ export function EditTaskPage() {
               } else if (isTaskStaleError(err)) {
                 leaving.current = true;
                 setStaleConflict(true);
-                void refetch();
               }
               throw err;
             } finally {
@@ -299,7 +324,7 @@ export function EditTaskPage() {
                     ? `وظیفه «${v.title.trim()}» به‌روزرسانی شد.`
                     : `${v.title.trim()} was updated.`,
               });
-              returnToPrevious();
+              returnToPrevious(true, { savedUpdatedAt: savedTask.updatedAt });
             };
           }}
         />
@@ -321,7 +346,7 @@ export function EditTaskPage() {
                       : `${task.title} was removed.`,
                 });
                 leaving.current = true;
-                returnToPrevious(true);
+                returnToPrevious(true, { deleted: true });
               },
               onError: (e) => {
                 const copy = getTaskErrorCopy(e, lang);
@@ -331,7 +356,6 @@ export function EditTaskPage() {
                 } else if (isTaskStaleError(e)) {
                   leaving.current = true;
                   setStaleConflict(true);
-                  void refetch();
                 }
                 toast.show({
                   tone: 'error',

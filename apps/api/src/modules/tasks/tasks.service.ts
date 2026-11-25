@@ -71,8 +71,12 @@ export class TasksService {
     return { items: rows.map(toTaskDto), total, page, pageSize, hasMore: page * pageSize < total };
   }
 
-  async get(user: SessionUser, id: string): Promise<TaskDto> {
-    await this.forWrite(user, id);
+  async get(user: SessionUser, id: string, expectedUpdatedAt?: string): Promise<TaskDto> {
+    await this.forWrite(user, id, expectedUpdatedAt, {
+      deletedMessage: 'This task has been deleted and is no longer accessible.',
+      staleMessage:
+        'This task has been edited to a newer version. Previous versions cannot be viewed or accessed.',
+    });
     return this.load(id);
   }
 

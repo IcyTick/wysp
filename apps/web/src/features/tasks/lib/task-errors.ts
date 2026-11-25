@@ -21,6 +21,27 @@ export function isTaskStaleError(error: unknown): boolean {
   return classifyTaskError(error) === 'stale';
 }
 
+export function hasTaskParam(url: string, taskId?: string): boolean {
+  const qIndex = url.indexOf('?');
+  if (qIndex === -1) return false;
+  const sp = new URLSearchParams(url.slice(qIndex + 1));
+  const val = sp.get('task');
+  if (!val) return false;
+  return taskId ? val === taskId : true;
+}
+
+export function stripTaskFromUrl(url: string, taskId?: string): string {
+  const qIndex = url.indexOf('?');
+  if (qIndex === -1) return url;
+  const path = url.slice(0, qIndex);
+  const sp = new URLSearchParams(url.slice(qIndex + 1));
+  const current = sp.get('task');
+  if (!current || (taskId && current !== taskId)) return url;
+  sp.delete('task');
+  const qs = sp.toString();
+  return qs ? `${path}?${qs}` : path;
+}
+
 export function getTaskErrorCopy(error: unknown, lang: Language): { title: string; message: string } {
   const kind = classifyTaskError(error);
   const isFa = lang === 'fa';

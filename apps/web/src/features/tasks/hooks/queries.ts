@@ -4,9 +4,13 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type InfiniteData,
+  type QueryClient,
 } from '@tanstack/react-query';
 import type {
   CreateTaskInput,
+  Paginated,
+  ProjectListItemDto,
   ProjectStatusFilter,
   TaskDto,
   TaskListQuery,
@@ -22,6 +26,111 @@ export const taskKeys = {
   projects: (s: ProjectStatusFilter) => ['projects', s] as const,
   tags: ['tags'] as const,
 };
+
+/** Synchronously update a task across detail, list, infinite, and project preview caches. */
+export function syncTaskInCaches(qc: QueryClient, task: TaskDto): void {
+  qc.setQueryData(taskKeys.detail(task.id), task);
+  qc.setQueryData([...taskKeys.detail(task.id), task.updatedAt], task);
+
+  qc.setQueriesData<Paginated<TaskDto>>({ queryKey: ['tasks', 'list'] }, (old) => {
+    if (!old?.items) return old;
+    let changed = false;
+    const items = old.items.map((item) => {
+      if (item.id === task.id) {
+        changed = true;
+        return task;
+      }
+      return item;
+    });
+    return changed ? { ...old, items } : old;
+  });
+
+  qc.setQueriesData<InfiniteData<Paginated<TaskDto>>>(
+    { queryKey: ['tasks', 'infinite'] },
+    (old) => {
+      if (!old?.pages) return old;
+      let changed = false;
+      const pages = old.pages.map((page) => {
+        const hasMatch = page.items.some((item) => item.id === task.id);
+        if (!hasMatch) return page;
+        changed = true;
+        return {
+          ...page,
+          items: page.items.map((item) => (item.id === task.id ? task : item)),
+        };
+      });
+      return changed ? { ...old, pages } : old;
+    },
+  );
+
+  qc.setQueriesData<ProjectListItemDto[]>({ queryKey: ['projects'] }, (old) => {
+    if (!Array.isArray(old)) return old;
+    let changed = false;
+    const next = old.map((proj) => {
+      if (!proj.previewTasks?.some((t) => t.id === task.id)) return proj;
+      changed = true;
+      return {
+        ...proj,
+        previewTasks: proj.previewTasks.map((t) => (t.id === task.id ? task : t)),
+      };
+    });
+    return changed ? next : old;
+  });
+}
+
+/** Synchronously remove a deleted task from all detail, list, infinite, and project preview caches. */
+export function removeTaskFromCaches(qc: QueryClient, taskId: string): void {
+  qc.removeQueries({ queryKey: taskKeys.detail(taskId) });
+
+  qc.setQueriesData<Paginated<TaskDto>>({ queryKey: ['tasks', 'list'] }, (old) => {
+    if (!old?.items) return old;
+    const items = old.items.filter((item) => item.id !== taskId);
+    if (items.length === old.items.length) return old;
+    return { ...old, items, total: Math.max(0, old.total - 1) };
+  });
+
+  qc.setQueriesData<InfiniteData<Paginated<TaskDto>>>(
+    { queryKey: ['tasks', 'infinite'] },
+    (old) => {
+      if (!old?.pages) return old;
+      let removed = 0;
+      const pages = old.pages.map((page) => {
+        const items = page.items.filter((item) => item.id !== taskId);
+        if (items.length === page.items.length) return page;
+        removed += page.items.length - items.length;
+        return { ...page, items, total: Math.max(0, page.total - 1) };
+      });
+      if (!removed) return old;
+      return {
+        ...old,
+        pages: pages.map((p, idx) =>
+          idx === 0 ? { ...p, total: Math.max(0, p.total) } : p,
+        ),
+      };
+    },
+  );
+
+  qc.setQueriesData<ProjectListItemDto[]>({ queryKey: ['projects'] }, (old) => {
+    if (!Array.isArray(old)) return old;
+    let changed = false;
+    const next = old.map((proj) => {
+      if (!proj.previewTasks?.some((t) => t.id === taskId)) return proj;
+      changed = true;
+      return {
+        ...proj,
+        previewTasks: proj.previewTasks.filter((t) => t.id !== taskId),
+      };
+    });
+    return changed ? next : old;
+  });
+}
+
+export function invalidateTaskLists(qc: QueryClient): void {
+  void qc.invalidateQueries({ queryKey: ['tasks', 'list'] });
+  void qc.invalidateQueries({ queryKey: ['tasks', 'infinite'] });
+  void qc.invalidateQueries({ queryKey: ['projects'] });
+  void qc.invalidateQueries({ queryKey: taskKeys.tags });
+}
 
 /** One page (calendar months, counts). */
 export function useTasks(q: TaskListQuery, enabled = true) {
@@ -47,12 +156,13 @@ export function useTaskList(q: Omit<TaskListQuery, 'page'>, enabled = true) {
   return { ...query, items, total: query.data?.pages[0]?.total ?? 0 };
 }
 
-export const useTask = (id: string | null) =>
+export const useTask = (id: string | null, expectedUpdatedAt?: string) =>
   useQuery({
-    queryKey: taskKeys.detail(id ?? ''),
-    queryFn: () => tasksApi.get(id!),
+    queryKey: [...taskKeys.detail(id ?? ''), expectedUpdatedAt ?? 'latest'] as const,
+    queryFn: () => tasksApi.get(id!, expectedUpdatedAt),
     enabled: !!id,
     staleTime: 0,
+    gcTime: 0,
     refetchOnMount: 'always',
     retry: (n, e) => ![404, 409].includes((e as { status?: number }).status ?? 0) && n < 1,
   });
@@ -84,14 +194,22 @@ function useAfterWrite() {
   const qc = useQueryClient();
   return (task?: TaskDto) => {
     if (task) {
-      qc.setQueryData(taskKeys.detail(task.id), task);
+      syncTaskInCaches(qc, task);
       for (const listener of localUpdateListeners) listener(task);
     }
-    void qc.invalidateQueries({ queryKey: ['tasks', 'list'] });
-    void qc.invalidateQueries({ queryKey: ['tasks', 'infinite'] });
-    void qc.invalidateQueries({ queryKey: ['projects'] });
-    void qc.invalidateQueries({ queryKey: taskKeys.tags });
+    invalidateTaskLists(qc);
   };
+}
+
+function handleTaskWriteError(qc: QueryClient, taskId: string, error: unknown): void {
+  const status = (error as { status?: number }).status;
+  if (status === 404) {
+    removeTaskFromCaches(qc, taskId);
+    invalidateTaskLists(qc);
+  } else if (status === 409) {
+    void qc.invalidateQueries({ queryKey: taskKeys.detail(taskId) });
+    invalidateTaskLists(qc);
+  }
 }
 
 export function useCreateTask() {
@@ -105,15 +223,7 @@ export function useUpdateTask() {
     mutationFn: ({ id, input }: { id: string; input: UpdateTaskInput }) =>
       tasksApi.update(id, input),
     onSuccess: after,
-    onError: (e, vars) => {
-      const status = (e as { status?: number }).status;
-      if (status === 404 || status === 409) {
-        if (status === 404) qc.removeQueries({ queryKey: taskKeys.detail(vars.id) });
-        else void qc.invalidateQueries({ queryKey: taskKeys.detail(vars.id) });
-        void qc.invalidateQueries({ queryKey: ['tasks', 'list'] });
-        void qc.invalidateQueries({ queryKey: ['tasks', 'infinite'] });
-      }
-    },
+    onError: (e, vars) => handleTaskWriteError(qc, vars.id, e),
   });
 }
 export function useSetDone() {
@@ -130,15 +240,7 @@ export function useSetDone() {
       expectedUpdatedAt?: string;
     }) => (done ? tasksApi.complete(id, expectedUpdatedAt) : tasksApi.restore(id, expectedUpdatedAt)),
     onSuccess: after,
-    onError: (e, vars) => {
-      const status = (e as { status?: number }).status;
-      if (status === 404 || status === 409) {
-        if (status === 404) qc.removeQueries({ queryKey: taskKeys.detail(vars.id) });
-        else void qc.invalidateQueries({ queryKey: taskKeys.detail(vars.id) });
-        void qc.invalidateQueries({ queryKey: ['tasks', 'list'] });
-        void qc.invalidateQueries({ queryKey: ['tasks', 'infinite'] });
-      }
-    },
+    onError: (e, vars) => handleTaskWriteError(qc, vars.id, e),
   });
 }
 export function useDeleteTask() {
@@ -152,33 +254,19 @@ export function useDeleteTask() {
     },
     onSuccess: (_data, arg) => {
       const id = typeof arg === 'string' ? arg : arg.id;
-      qc.removeQueries({ queryKey: taskKeys.detail(id) });
+      removeTaskFromCaches(qc, id);
       after();
     },
     onError: (e, arg) => {
       const id = typeof arg === 'string' ? arg : arg.id;
-      const status = (e as { status?: number }).status;
-      if (status === 404 || status === 409) {
-        if (status === 404) qc.removeQueries({ queryKey: taskKeys.detail(id) });
-        else void qc.invalidateQueries({ queryKey: taskKeys.detail(id) });
-        void qc.invalidateQueries({ queryKey: ['tasks', 'list'] });
-        void qc.invalidateQueries({ queryKey: ['tasks', 'infinite'] });
-      }
+      handleTaskWriteError(qc, id, e);
     },
   });
 }
 export function useSubtaskMutations(taskId: string) {
   const after = useAfterWrite();
   const qc = useQueryClient();
-  const onConflictOrGone = (e: unknown) => {
-    const status = (e as { status?: number }).status;
-    if (status === 404 || status === 409) {
-      if (status === 404) qc.removeQueries({ queryKey: taskKeys.detail(taskId) });
-      else void qc.invalidateQueries({ queryKey: taskKeys.detail(taskId) });
-      void qc.invalidateQueries({ queryKey: ['tasks', 'list'] });
-      void qc.invalidateQueries({ queryKey: ['tasks', 'infinite'] });
-    }
-  };
+  const onConflictOrGone = (e: unknown) => handleTaskWriteError(qc, taskId, e);
   return {
     add: useMutation({
       mutationFn: (arg: string | { title: string; expectedUpdatedAt?: string }) =>

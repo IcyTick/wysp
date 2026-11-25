@@ -280,6 +280,9 @@ describe('TasksService', () => {
       prisma.task.findFirst.mockResolvedValue(editedTask);
       const oldVersion = '2026-11-25T11:00:00.000Z';
 
+      await expect(service.get(mockUser, 'task-v2', oldVersion)).rejects.toMatchObject({
+        code: 'STALE_TASK',
+      });
       await expect(
         service.update(mockUser, 'task-v2', { title: 'Stale edit', expectedUpdatedAt: oldVersion }),
       ).rejects.toMatchObject({ code: 'STALE_TASK' });

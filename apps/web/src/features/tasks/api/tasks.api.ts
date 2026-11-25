@@ -15,7 +15,8 @@ const params = (q: TaskListQuery) =>
 
 export const tasksApi = {
   list: (q: TaskListQuery) => get<Paginated<TaskDto>>('/v1/tasks', params(q)),
-  get: (id: string) => get<TaskDto>(`/v1/tasks/${id}`),
+  get: (id: string, expectedUpdatedAt?: string) =>
+    get<TaskDto>(`/v1/tasks/${id}${toSearch({ expectedUpdatedAt })}`),
   create: (input: CreateTaskInput) => post<TaskDto>('/v1/tasks', input),
   update: (id: string, input: UpdateTaskInput) => patch<TaskDto>(`/v1/tasks/${id}`, input),
   complete: (id: string, expectedUpdatedAt?: string) =>
