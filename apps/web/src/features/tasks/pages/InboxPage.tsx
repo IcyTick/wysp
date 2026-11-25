@@ -1,4 +1,5 @@
 import { PageContainer, PageHeader, SplitLayout } from '@/layouts';
+import { toPersianDigits } from '@/shared/lib/dates';
 import { Button, EmptyState, ErrorState, Icon, ListSkeleton } from '@/shared/ui';
 import { useT } from '@/shared/lib/i18n';
 import { BatchActionBar } from '../components/BatchActionBar';
@@ -69,7 +70,9 @@ export function InboxPage() {
                 {language === 'fa' ? 'وظایف ثبت‌شده' : 'Captured tasks'}
               </span>
               <span className="md:hidden">
-                {language === 'fa' ? `افکار نامرتب · ${list.total}` : `Unsorted thoughts · ${list.total}`}
+                {language === 'fa'
+                  ? `افکار نامرتب · ${toPersianDigits(list.total)}`
+                  : `Unsorted thoughts · ${list.total}`}
               </span>
             </span>
             <span className="text-caption text-ink-muted font-normal">

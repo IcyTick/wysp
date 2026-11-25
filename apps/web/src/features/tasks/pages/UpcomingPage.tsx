@@ -180,7 +180,7 @@ export function UpcomingPage() {
       task={t}
       today={today}
       context="upcoming"
-      variant="plain"
+      variant="card"
       selected={t.id === taskId}
       onOpen={open}
       actions={actions}
@@ -290,7 +290,9 @@ export function UpcomingPage() {
               )
             ) : filters.groupBy === 'none' ? (
               <>
-                <ul className="m-0 flex list-none flex-col p-0 px-1">{list.items.map(rowFor)}</ul>
+                <ul className="m-0 flex list-none flex-col gap-2 p-0 px-1">
+                  {list.items.map(rowFor)}
+                </ul>
                 {list.hasNextPage ? (
                   <div className="mt-6 text-center">
                     <Button

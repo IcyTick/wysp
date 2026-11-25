@@ -42,6 +42,20 @@ export function getGroupByLabel(groupBy: TaskGroupBy, lang = 'en'): string {
   }
 }
 
+export function formatDayGroupLabel(
+  iso: string,
+  today: string,
+  lang = 'en',
+  overdue = false,
+): string {
+  const isFa = lang === 'fa';
+  const rel = relativeDay(iso, today, lang);
+  const formatted = formatLong(iso, lang);
+  if (rel) return `${rel} · ${formatted}`;
+  if (overdue && iso < today) return `${isFa ? 'به‌تعویق‌افتاده' : 'Overdue'} · ${formatted}`;
+  return formatted;
+}
+
 export function getLocalDateKey(isoTimestamp?: string | null): string | null {
   if (!isoTimestamp) return null;
   const d = new Date(isoTimestamp);
@@ -112,14 +126,13 @@ export function groupTasks(
     const groups: TaskGroup[] = [...map.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([date, items]) => {
-        const rel = relativeDay(date, today, lang);
-        const formatted = formatLong(date, lang);
-        const label = rel
-          ? `${rel} · ${formatted}`
-          : date < today && items.some((x) => !isDone(x))
-            ? `${isFa ? 'به‌تعویق‌افتاده' : 'Overdue'} · ${formatted}`
-            : formatted;
-        return { key: date, date, label, tasks: items };
+        const hasOpenOverdue = date < today && items.some((x) => !isDone(x));
+        return {
+          key: date,
+          date,
+          label: formatDayGroupLabel(date, today, lang, hasOpenOverdue),
+          tasks: items,
+        };
       });
     if (undated.length) {
       groups.push({

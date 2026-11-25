@@ -390,8 +390,10 @@ function TaskRowBase({
           >
             {task.title}
           </span>
-          {context === 'inbox' && task.description ? (
-            <span className="text-meta text-ink-muted mt-0.5 block">{task.description}</span>
+          {task.description ? (
+            <span className="text-meta text-ink-muted mt-0.5 line-clamp-1 block">
+              {task.description}
+            </span>
           ) : null}
           {meta || overdue ? (
             <span className={cn('text-meta mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5', tone)}>
@@ -455,7 +457,7 @@ function TaskRowBase({
                 label={`Actions for ${task.title}`}
                 variant="ghost"
                 tooltip={false}
-                className="-mr-2 rtl:-mr-0 rtl:-ml-2 size-9"
+                className="-my-1 -mr-2 rtl:-mr-0 rtl:-ml-2 size-9"
               />
             }
             items={[

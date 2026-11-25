@@ -90,6 +90,16 @@ export function taskDateText(
   return null;
 }
 
+export function formatTimestampTime(isoTimestamp?: string | null, lang = 'en'): string | null {
+  if (!isoTimestamp) return null;
+  const d = new Date(isoTimestamp);
+  if (Number.isNaN(d.getTime())) return null;
+  const hours = String(d.getHours()).padStart(2, '0');
+  const mins = String(d.getMinutes()).padStart(2, '0');
+  const raw = `${hours}:${mins}`;
+  return lang === 'fa' ? toPersianDigits(raw) : raw;
+}
+
 export type RowContext = 'today' | 'upcoming' | 'inbox' | 'group';
 
 /** The grey/colour line under a task title. One function, used by every list, desktop and mobile. */
@@ -153,8 +163,12 @@ export function metaParts(t: TaskDto, ctx: RowContext, today: string, lang = 'en
   }
   if (t.status === 'DONE') {
     const completedPrefix = isFa ? 'تکمیل‌شده' : 'Completed';
+    const ts = t.completedAt ?? t.updatedAt;
+    const datePart = t.completedAt ? formatShort(t.completedAt.slice(0, 10), lang) : '';
+    const timePart = formatTimestampTime(ts, lang);
     return [
-      `${completedPrefix} ${t.completedAt ? formatShort(t.completedAt.slice(0, 10), lang) : ''}`.trim(),
+      `${completedPrefix} ${datePart}`.trim(),
+      timePart,
       project,
       tags,
       total

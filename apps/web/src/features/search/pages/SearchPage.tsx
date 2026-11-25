@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { formatEyebrowDate } from '@/shared/lib/date';
 import { toPersianDigits } from '@/shared/lib/dates';
 import { useT } from '@/shared/lib/i18n';
 import { Badge, Button, DropdownMenu, EmptyState, Icon, Kbd, ListSkeleton } from '@/shared/ui';
@@ -27,7 +26,6 @@ export function SearchPage() {
   const { t, lang } = useT();
   const [params, setParams] = useSearchParams();
   const nav = useNavigate();
-  const todayLong = useMemo(() => formatEyebrowDate(new Date(), lang).toUpperCase(), [lang]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const q = params.get('q') ?? '';
@@ -191,7 +189,7 @@ export function SearchPage() {
   return (
     <PageContainer>
       <div className="flex items-center justify-between">
-        <PageHeader eyebrow={todayLong} title={t('nav.search')} subtitle={subtitle} />
+        <PageHeader title={t('nav.search')} subtitle={subtitle} />
         {/* Mobile cancel button */}
         <Button variant="ghost" className="md:hidden" onClick={() => nav(-1)}>
           {lang === 'fa' ? 'لغو' : 'Cancel'}
@@ -244,7 +242,7 @@ export function SearchPage() {
           }`}
           data-testid="search-tab-all"
         >
-          {lang === 'fa' ? `همه · ${totalCount}` : `All · ${totalCount}`}
+          {lang === 'fa' ? `همه · ${toPersianDigits(totalCount)}` : `All · ${totalCount}`}
         </button>
 
         <button
@@ -257,7 +255,7 @@ export function SearchPage() {
           }`}
           data-testid="search-tab-tasks"
         >
-          {lang === 'fa' ? `وظایف · ${tasks.length}` : `Tasks · ${tasks.length}`}
+          {lang === 'fa' ? `وظایف · ${toPersianDigits(tasks.length)}` : `Tasks · ${tasks.length}`}
         </button>
 
         <button
@@ -270,7 +268,9 @@ export function SearchPage() {
           }`}
           data-testid="search-tab-projects"
         >
-          {lang === 'fa' ? `پروژه‌ها · ${projects.length}` : `Projects · ${projects.length}`}
+          {lang === 'fa'
+            ? `پروژه‌ها · ${toPersianDigits(projects.length)}`
+            : `Projects · ${projects.length}`}
         </button>
       </div>
 
@@ -602,7 +602,9 @@ export function SearchPage() {
               {(tab === 'all' || tab === 'tasks') && tasks.length > 0 && (
                 <div>
                   <h3 className="text-caption text-ink-subtle mb-3 font-semibold uppercase tracking-wider">
-                    {lang === 'fa' ? `وظایف (${tasks.length})` : `Tasks (${tasks.length})`}
+                    {lang === 'fa'
+                      ? `وظایف (${toPersianDigits(tasks.length)})`
+                      : `Tasks (${tasks.length})`}
                   </h3>
                   <div className="border-line bg-surface/50 rounded-card divide-line divide-y overflow-hidden border">
                     {tasks.map((task) => {
@@ -619,11 +621,11 @@ export function SearchPage() {
                           key={task.id}
                           onClick={() => open(task)}
                           className={`hover:bg-surface flex cursor-pointer items-center justify-between gap-4 p-4 transition-colors ${
-                            isHighlighted ? 'bg-nav-active/20 ring-link ring-1' : ''
+                            isHighlighted ? 'bg-nav-active/20 ring-focus ring-1' : ''
                           }`}
                         >
-                          <div className="flex min-w-0 flex-1 items-start gap-3">
-                            <div className="mt-0.5 shrink-0">
+                          <div className="flex min-w-0 flex-1 items-center gap-3">
+                            <div className="shrink-0">
                               {isDone ? (
                                 <Icon name="completed" className="text-link" />
                               ) : (
@@ -632,13 +634,13 @@ export function SearchPage() {
                             </div>
                             <div className="min-w-0 flex-1">
                               <p
-                                className={`text-body truncate font-medium ${
+                                className={`text-row truncate ${
                                   isDone ? 'text-ink-muted line-through' : 'text-ink'
                                 }`}
                               >
                                 {task.title}
                               </p>
-                              <div className="text-caption text-ink-subtle mt-1 flex flex-wrap items-center gap-2">
+                              <div className="text-meta text-ink-muted mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                                 {task.dueTime && <span>{lang === 'fa' ? toPersianDigits(task.dueTime) : task.dueTime}</span>}
                                 {task.project && (
                                   <>
@@ -685,7 +687,7 @@ export function SearchPage() {
                 <div>
                   <h3 className="text-caption text-ink-subtle mb-3 font-semibold uppercase tracking-wider">
                     {lang === 'fa'
-                      ? `پروژه‌ها (${projects.length})`
+                      ? `پروژه‌ها (${toPersianDigits(projects.length)})`
                       : `Projects (${projects.length})`}
                   </h3>
                   <div className="border-line bg-surface/50 rounded-card divide-line divide-y overflow-hidden border">

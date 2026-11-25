@@ -9,6 +9,7 @@ import {
 } from '@wysp/shared';
 import { SplitLayout } from '@/layouts';
 import { ApiError } from '@/shared/api/client';
+import { toPersianDigits } from '@/shared/lib/dates';
 import { useT } from '@/shared/lib/i18n';
 import {
   Alert,
@@ -240,7 +241,9 @@ export function GroupWorkspace({ groupId }: { groupId: string }) {
             >
               {lang === 'fa' ? 'اعضا' : 'Members'}{' '}
               <span className="text-caption text-ink-muted font-normal" data-testid="member-count">
-                {lang === 'fa' ? `${group.memberCount} کل` : `${group.memberCount} total`}
+                {lang === 'fa'
+                  ? `${toPersianDigits(group.memberCount)} کل`
+                  : `${group.memberCount} total`}
               </span>
             </h2>
             <ul className="m-0 flex list-none flex-col gap-2 p-0">
@@ -258,7 +261,7 @@ export function GroupWorkspace({ groupId }: { groupId: string }) {
             {isAdmin && group.invitations.length ? (
               <p className="text-caption text-ink-muted mt-3">
                 {lang === 'fa'
-                  ? `${group.invitations.length} دعوت‌نامه در انتظار · `
+                  ? `${toPersianDigits(group.invitations.length)} دعوت‌نامه در انتظار · `
                   : `${group.invitations.length} pending invitation${group.invitations.length === 1 ? '' : 's'} · `}
                 <Link
                   to={`/groups/${group.id}/invite`}
@@ -303,7 +306,9 @@ export function GroupWorkspace({ groupId }: { groupId: string }) {
                       />
                       <span className="text-body min-w-0 flex-1 truncate">{p.name}</span>
                       <span className="text-caption text-ink-muted">
-                        {p.doneCount}/{p.taskCount}
+                        {lang === 'fa'
+                          ? `${toPersianDigits(p.doneCount)}/${toPersianDigits(p.taskCount)}`
+                          : `${p.doneCount}/${p.taskCount}`}
                       </span>
                     </Link>
                   </li>

@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { PROJECT_STATUS_FILTER, type ProjectSort, type ProjectStatusFilter } from '@wysp/shared';
 import { PageContainer, PageHeader } from '@/layouts';
-import { formatLong } from '@/shared/lib/dates';
+import { formatLong, toPersianDigits } from '@/shared/lib/dates';
 import { useT } from '@/shared/lib/i18n';
 import {
   Alert,
@@ -106,21 +106,21 @@ export function ProjectsPage() {
               value: 'ACTIVE',
               label:
                 lang === 'fa'
-                  ? `فعال${c ? ` · ${c.active}` : ''}`
+                  ? `فعال${c ? ` · ${toPersianDigits(c.active)}` : ''}`
                   : `Active${c ? ` · ${c.active}` : ''}`,
             },
             {
               value: 'ARCHIVED',
               label:
                 lang === 'fa'
-                  ? `آرشیو شده${c ? ` · ${c.archived}` : ''}`
+                  ? `آرشیو شده${c ? ` · ${toPersianDigits(c.archived)}` : ''}`
                   : `Archived${c ? ` · ${c.archived}` : ''}`,
             },
             {
               value: 'ALL',
               label:
                 lang === 'fa'
-                  ? `همه${c ? ` · ${c.active + c.archived}` : ''}`
+                  ? `همه${c ? ` · ${toPersianDigits(c.active + c.archived)}` : ''}`
                   : `All${c ? ` · ${c.active + c.archived}` : ''}`,
             },
           ]}

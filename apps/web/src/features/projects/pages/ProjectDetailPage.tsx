@@ -261,7 +261,7 @@ export function ProjectDetailPage() {
         {project.stats.inProgress ? (
           <Badge variant="lavender">
             {lang === 'fa'
-              ? `${project.stats.inProgress} در حال انجام`
+              ? `${toPersianDigits(project.stats.inProgress)} در حال انجام`
               : `${project.stats.inProgress} in progress`}
           </Badge>
         ) : null}

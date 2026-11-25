@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { formatEyebrowDate } from '@/shared/lib/date';
-import { formatMid, formatShort, relativeDay, toPersianDigits } from '@/shared/lib/dates';
+import { toPersianDigits } from '@/shared/lib/dates';
+import { cn } from '@/shared/lib/cn';
 import {
   Button,
   Card,
@@ -8,7 +8,6 @@ import {
   DropdownMenu,
   EmptyState,
   ErrorState,
-  Icon,
   IconButton,
   Kbd,
   ListSkeleton,
@@ -19,10 +18,13 @@ import { useT } from '@/shared/lib/i18n';
 import { BatchActionBar } from '@/features/tasks/components/BatchActionBar';
 import { ConfirmDeleteDialog } from '@/features/tasks/components/ConfirmDeleteDialog';
 import { TaskDetailPanel } from '@/features/tasks/components/TaskDetailPanel';
+import { TaskSection } from '@/features/tasks/components/TaskSection';
 import { useProjects, useTaskList } from '@/features/tasks/hooks/queries';
 import { useBatchSelection } from '@/features/tasks/hooks/useBatchSelection';
 import { useOpenTask, useToday } from '@/features/tasks/hooks/useOpenTask';
 import { useTaskActions } from '@/features/tasks/hooks/useTaskActions';
+import { formatTimestampTime, getStatusLabel } from '@/features/tasks/lib/display';
+import { formatDayGroupLabel, getLocalDateKey } from '@/features/tasks/lib/grouping';
 import {
   createTaskDragGhost,
   createTouchDragPill,
@@ -32,24 +34,6 @@ import {
   useTaskDragStore,
 } from '@/features/tasks/lib/taskDrag';
 import type { TaskDto } from '@wysp/shared';
-
-function getCompletedDateKey(task: TaskDto): string {
-  const ts = task.completedAt ?? task.updatedAt;
-  const d = new Date(ts);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function getCompletedTime(task: TaskDto, lang: string): string {
-  const ts = task.completedAt ?? task.updatedAt;
-  const d = new Date(ts);
-  const hours = String(d.getHours()).padStart(2, '0');
-  const mins = String(d.getMinutes()).padStart(2, '0');
-  const raw = `${hours}:${mins}`;
-  return lang === 'fa' ? toPersianDigits(raw) : raw;
-}
 
 const CompletedTaskRow = memo(function CompletedTaskRow({
   task,
@@ -75,9 +59,14 @@ const CompletedTaskRow = memo(function CompletedTaskRow({
   onDelete: (task: TaskDto) => void;
 }) {
   const { t, lang } = useT();
-  const timeStr = getCompletedTime(task, lang);
+  const timeStr = formatTimestampTime(task.completedAt ?? task.updatedAt, lang);
   const projName = task.project?.name ?? (lang === 'fa' ? 'شخصی' : 'Personal');
-  const rowRef = useRef<HTMLLIElement>(null);
+  const completedLabel = timeStr
+    ? lang === 'fa'
+      ? `تکمیل در ${timeStr}`
+      : `Completed at ${timeStr}`
+    : getStatusLabel('DONE', lang);
+  const rowRef = useRef<HTMLDivElement>(null);
   const isDraggingRef = useRef(false);
   const isCurrentlyDragged = useTaskDragStore((s) => s.draggedTask?.id === task.id);
 
@@ -131,230 +120,246 @@ const CompletedTaskRow = memo(function CompletedTaskRow({
 
   return (
     <li
-      ref={rowRef}
-      role="button"
-      tabIndex={0}
-      aria-selected={isBatchSelected}
-      draggable
-      onDragStart={(e) => {
-        const target = e.target as HTMLElement;
-        if (target.closest('button, [role=menu], input, label, a')) {
-          e.preventDefault();
-          return;
-        }
-        isDraggingRef.current = true;
-        const ghost = createTaskDragGhost(task.title);
-        e.dataTransfer.setDragImage(ghost, 20, 16);
-        setTimeout(() => {
-          if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
-        }, 0);
-        e.dataTransfer.setData('text/plain', task.id);
-        e.dataTransfer.setData(
-          'application/json',
-          JSON.stringify({ id: task.id, title: task.title }),
-        );
-        e.dataTransfer.effectAllowed = 'move';
-        useTaskDragStore.getState().startDrag(task);
-      }}
-      onDragEnd={() => {
-        if (!useTaskDragStore.getState().isDropping) {
-          useTaskDragStore.getState().endDrag();
-        }
-        setTimeout(() => {
-          isDraggingRef.current = false;
-        }, 100);
-      }}
-      onTouchStart={(e) => {
-        const target = e.target as HTMLElement;
-        if (target.closest('button, [role=menu], input, label, a')) return;
-        const touch = e.touches[0];
-        if (!touch) return;
-        const startX = touch.clientX;
-        const startY = touch.clientY;
-        if (touchStateRef.current.timer) clearTimeout(touchStateRef.current.timer);
-        touchStateRef.current = {
-          startX,
-          startY,
-          lastX: startX,
-          lastY: startY,
-          pill: null,
-          isDragging: false,
-          didMove: false,
-          timer: setTimeout(() => {
-            const state = touchStateRef.current;
-            state.isDragging = true;
-            isDraggingRef.current = true;
-            const pill = createTouchDragPill(task.title);
-            pill.style.transform = `translate3d(${startX - 30}px, ${startY - 40}px, 0)`;
-            state.pill = pill;
-            useTaskDragStore.getState().startDrag(task);
-            emitTaskDragMove(startX, startY);
-          }, 260),
-        };
-      }}
-      onTouchMove={(e) => {
-        const touch = e.touches[0];
-        if (!touch) return;
-        const state = touchStateRef.current;
-        state.lastX = touch.clientX;
-        state.lastY = touch.clientY;
-        if (Math.hypot(touch.clientX - state.startX, touch.clientY - state.startY) > 8) {
-          state.didMove = true;
-          if (state.timer && !state.isDragging) {
-            clearTimeout(state.timer);
-            state.timer = null;
-          }
-        }
-        if (state.isDragging) {
-          if (state.pill) {
-            state.pill.style.transform = `translate3d(${touch.clientX - 30}px, ${touch.clientY - 40}px, 0)`;
-          }
-          emitTaskDragMove(touch.clientX, touch.clientY);
-        }
-      }}
-      onTouchEnd={(e) => {
-        const state = touchStateRef.current;
-        if (state.timer) clearTimeout(state.timer);
-        if (state.isDragging) {
-          if (state.pill) {
-            state.pill.remove();
-            state.pill = null;
-          }
-          state.isDragging = false;
-          const endTouch = e.changedTouches[0];
-          const endX = endTouch ? endTouch.clientX : state.lastX;
-          const endY = endTouch ? endTouch.clientY : state.lastY;
-          emitTaskDragDrop(endX, endY);
-          setTimeout(() => {
-            isDraggingRef.current = false;
-          }, 100);
-        }
-      }}
-      onTouchCancel={() => {
-        const state = touchStateRef.current;
-        if (state.timer) clearTimeout(state.timer);
-        if (state.isDragging) {
-          if (state.pill) {
-            state.pill.remove();
-            state.pill = null;
-          }
-          state.isDragging = false;
-          useTaskDragStore.getState().endDrag();
-          emitTaskDragCancel();
-          setTimeout(() => {
-            isDraggingRef.current = false;
-          }, 100);
-        }
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          if (selectionMode) {
-            onToggleSelect(task);
-          } else {
-            onOpen(task);
-          }
-        }
-      }}
-      onPointerDown={longPress.onPointerDown}
-      onPointerMove={longPress.onPointerMove}
-      onPointerUp={longPress.onPointerUp}
-      onPointerCancel={longPress.onPointerCancel}
-      onContextMenu={longPress.onContextMenu}
-      onClick={longPress.onClick}
-      className={`hover:bg-surface flex cursor-grab cursor-pointer touch-pan-y select-none items-center justify-between gap-3 px-4 py-3.5 transition-colors active:cursor-grabbing md:px-5 ${
-        isSelected ? 'bg-nav-active/20 ring-link ring-1' : ''
-      } ${
-        isBatchSelected
-          ? 'bg-primary/10 border-l-primary border-l-4 rtl:border-l-0 rtl:border-r-primary rtl:border-r-4'
-          : ''
-      } ${isCurrentlyDragged ? 'scale-[0.98] opacity-40' : ''} ${
-        longPress.isPressing ? 'scale-[0.99] transition-transform duration-200' : ''
-      }`}
+      data-testid="task-row"
+      data-task-id={task.id}
+      data-status={task.status}
+      className={cn('list-none px-1', isCurrentlyDragged && 'opacity-40')}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+      <div
+        ref={rowRef}
+        role="button"
+        tabIndex={0}
+        aria-selected={isBatchSelected}
+        draggable
+        onDragStart={(e) => {
+          const target = e.target as HTMLElement;
+          if (target.closest('button, [role=menu], input, label, a')) {
+            e.preventDefault();
+            return;
+          }
+          isDraggingRef.current = true;
+          const ghost = createTaskDragGhost(task.title);
+          e.dataTransfer.setDragImage(ghost, 20, 16);
+          setTimeout(() => {
+            if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
+          }, 0);
+          e.dataTransfer.setData('text/plain', task.id);
+          e.dataTransfer.setData(
+            'application/json',
+            JSON.stringify({ id: task.id, title: task.title }),
+          );
+          e.dataTransfer.effectAllowed = 'move';
+          useTaskDragStore.getState().startDrag(task);
+        }}
+        onDragEnd={() => {
+          if (!useTaskDragStore.getState().isDropping) {
+            useTaskDragStore.getState().endDrag();
+          }
+          setTimeout(() => {
+            isDraggingRef.current = false;
+          }, 100);
+        }}
+        onTouchStart={(e) => {
+          const target = e.target as HTMLElement;
+          if (target.closest('button, [role=menu], input, label, a')) return;
+          const touch = e.touches[0];
+          if (!touch) return;
+          const startX = touch.clientX;
+          const startY = touch.clientY;
+          if (touchStateRef.current.timer) clearTimeout(touchStateRef.current.timer);
+          touchStateRef.current = {
+            startX,
+            startY,
+            lastX: startX,
+            lastY: startY,
+            pill: null,
+            isDragging: false,
+            didMove: false,
+            timer: setTimeout(() => {
+              const state = touchStateRef.current;
+              state.isDragging = true;
+              isDraggingRef.current = true;
+              const pill = createTouchDragPill(task.title);
+              pill.style.transform = `translate3d(${startX - 30}px, ${startY - 40}px, 0)`;
+              state.pill = pill;
+              useTaskDragStore.getState().startDrag(task);
+              emitTaskDragMove(startX, startY);
+            }, 260),
+          };
+        }}
+        onTouchMove={(e) => {
+          const touch = e.touches[0];
+          if (!touch) return;
+          const state = touchStateRef.current;
+          state.lastX = touch.clientX;
+          state.lastY = touch.clientY;
+          if (Math.hypot(touch.clientX - state.startX, touch.clientY - state.startY) > 8) {
+            state.didMove = true;
+            if (state.timer && !state.isDragging) {
+              clearTimeout(state.timer);
+              state.timer = null;
+            }
+          }
+          if (state.isDragging) {
+            if (state.pill) {
+              state.pill.style.transform = `translate3d(${touch.clientX - 30}px, ${touch.clientY - 40}px, 0)`;
+            }
+            emitTaskDragMove(touch.clientX, touch.clientY);
+          }
+        }}
+        onTouchEnd={(e) => {
+          const state = touchStateRef.current;
+          if (state.timer) clearTimeout(state.timer);
+          if (state.isDragging) {
+            if (state.pill) {
+              state.pill.remove();
+              state.pill = null;
+            }
+            state.isDragging = false;
+            const endTouch = e.changedTouches[0];
+            const endX = endTouch ? endTouch.clientX : state.lastX;
+            const endY = endTouch ? endTouch.clientY : state.lastY;
+            emitTaskDragDrop(endX, endY);
+            setTimeout(() => {
+              isDraggingRef.current = false;
+            }, 100);
+          }
+        }}
+        onTouchCancel={() => {
+          const state = touchStateRef.current;
+          if (state.timer) clearTimeout(state.timer);
+          if (state.isDragging) {
+            if (state.pill) {
+              state.pill.remove();
+              state.pill = null;
+            }
+            state.isDragging = false;
+            useTaskDragStore.getState().endDrag();
+            emitTaskDragCancel();
+            setTimeout(() => {
+              isDraggingRef.current = false;
+            }, 100);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (selectionMode) {
+              onToggleSelect(task);
+            } else {
+              onOpen(task);
+            }
+          }
+        }}
+        onPointerDown={longPress.onPointerDown}
+        onPointerMove={longPress.onPointerMove}
+        onPointerUp={longPress.onPointerUp}
+        onPointerCancel={longPress.onPointerCancel}
+        onContextMenu={longPress.onContextMenu}
+        onClick={longPress.onClick}
+        className={cn(
+          'group/row bg-surface border-line rounded-card flex cursor-grab touch-pan-y select-none items-center justify-between gap-3 border px-4 py-3.5 transition-all active:cursor-grabbing md:px-5',
+          isBatchSelected && 'bg-primary/10 border-primary ring-primary/40 shadow-sm ring-1',
+          isSelected && !isBatchSelected && 'border-focus ring-focus ring-1',
+          longPress.isPressing && 'scale-[0.99] transition-transform duration-200',
+        )}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Checkbox
+              shape="circle"
+              className="shrink-0"
+              checked={true}
+              onChange={() => onToggleDone(task)}
+              aria-label={
+                lang === 'fa'
+                  ? `بازگردانی «${task.title}» به حالت در انتظار`
+                  : `Mark “${task.title}” as not done`
+              }
+              data-testid={`restore-task-${task.id}`}
+            />
+          </div>
+          <div className="rounded-chip min-w-0 flex-1 text-left rtl:text-right">
+            <span className="text-row text-ink-muted block break-words line-through">
+              {task.title}
+            </span>
+            {task.description ? (
+              <span className="text-meta text-ink-muted mt-0.5 line-clamp-1 block">
+                {task.description}
+              </span>
+            ) : null}
+            <div className="text-meta text-ink-muted mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <span>{completedLabel}</span>
+              <span aria-hidden="true">·</span>
+              <span>{projName}</span>
+            </div>
+          </div>
+        </div>
+
         <div
+          className="flex shrink-0 items-center gap-2"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
         >
-          <Checkbox
-            shape="circle"
-            className="shrink-0"
-            checked={true}
-            onChange={() => onToggleDone(task)}
-            aria-label={
-              lang === 'fa'
-                ? `بازگردانی «${task.title}» به حالت در انتظار`
-                : `Mark “${task.title}” as not done`
+          <div className="text-caption w-24 shrink-0 text-right rtl:text-left leading-5 max-md:hidden">
+            <p className="text-link">{getStatusLabel('DONE', lang)}</p>
+          </div>
+
+          <DropdownMenu
+            align="end"
+            trigger={
+              <IconButton
+                icon="more"
+                label={t('common.actions')}
+                variant="ghost"
+                tooltip={false}
+                className="-my-1 -mr-2 rtl:-mr-0 rtl:-ml-2 size-9"
+              />
             }
-            data-testid={`restore-task-${task.id}`}
+            items={[
+              {
+                key: 'open',
+                label: t('viewDetails', 'Open details'),
+                icon: 'folderOpen',
+                onSelect: () => onOpen(task),
+              },
+              {
+                key: 'edit',
+                label: t('editTask', 'Edit task'),
+                icon: 'edit',
+                onSelect: () => onEdit(task),
+              },
+              {
+                key: 'select',
+                label: isBatchSelected
+                  ? lang === 'fa'
+                    ? 'لغو انتخاب'
+                    : 'Deselect task'
+                  : lang === 'fa'
+                    ? 'انتخاب وظیفه'
+                    : 'Select task',
+                icon: 'check',
+                onSelect: () => onToggleSelect(task),
+              },
+              {
+                key: 'restore',
+                label: lang === 'fa' ? 'بازگردانی وظیفه' : 'Restore task',
+                icon: 'retry',
+                onSelect: () => onToggleDone(task),
+              },
+              {
+                key: 'delete',
+                label: lang === 'fa' ? 'حذف وظیفه…' : 'Delete task…',
+                icon: 'delete',
+                destructive: true,
+                onSelect: () => onDelete(task),
+              },
+            ]}
           />
         </div>
-        <div className="min-w-0 flex-1 text-left rtl:text-right">
-          <p className="text-body text-ink-muted truncate font-medium line-through">{task.title}</p>
-          {task.description ? (
-            <p className="text-caption text-ink-muted mt-0.5 truncate">{task.description}</p>
-          ) : null}
-          <p className="text-caption text-ink-subtle mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span>{timeStr}</span>
-            <span>·</span>
-            <span>{projName}</span>
-            <span>·</span>
-            <span className="text-link">{t('tasks.filterCompleted')}</span>
-          </p>
-        </div>
-      </div>
-
-      <div
-        className="flex shrink-0 items-center gap-2"
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <DropdownMenu
-          align="end"
-          trigger={
-            <IconButton icon="more" label={t('common.actions')} variant="ghost" className="h-8 w-8" />
-          }
-          items={[
-            {
-              key: 'open',
-              label: t('viewDetails', 'Open details'),
-              icon: 'folderOpen',
-              onSelect: () => onOpen(task),
-            },
-            {
-              key: 'edit',
-              label: t('editTask', 'Edit task'),
-              icon: 'edit',
-              onSelect: () => onEdit(task),
-            },
-            {
-              key: 'select',
-              label: isBatchSelected
-                ? lang === 'fa'
-                  ? 'لغو انتخاب'
-                  : 'Deselect task'
-                : lang === 'fa'
-                  ? 'انتخاب وظیفه'
-                  : 'Select task',
-              icon: 'check',
-              onSelect: () => onToggleSelect(task),
-            },
-            {
-              key: 'restore',
-              label: lang === 'fa' ? 'بازگردانی وظیفه' : 'Restore task',
-              icon: 'retry',
-              onSelect: () => onToggleDone(task),
-            },
-            {
-              key: 'delete',
-              label: lang === 'fa' ? 'حذف وظیفه…' : 'Delete task…',
-              icon: 'delete',
-              destructive: true,
-              onSelect: () => onDelete(task),
-            },
-          ]}
-        />
       </div>
     </li>
   );
@@ -363,14 +368,11 @@ const CompletedTaskRow = memo(function CompletedTaskRow({
 export function CompletedPage() {
   const { t, lang } = useT();
   const today = useToday();
-  const todayDate = useMemo(() => new Date(), []);
-  const todayLong = useMemo(() => formatEyebrowDate(todayDate, lang).toUpperCase(), [todayDate, lang]);
   const actions = useTaskActions();
   const { taskId, open, close } = useOpenTask();
 
   const [selectedProjectId, setSelectedProjectId] = useState<string | undefined>();
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [taskToDelete, setTaskToDelete] = useState<TaskDto | null>(null);
 
   const { data: projects = [] } = useProjects('ALL');
@@ -394,36 +396,20 @@ export function CompletedPage() {
 
   // Group tasks by completion day
   const groupedTasks = useMemo(() => {
-    const groups: { dateKey: string; label: string; tasks: TaskDto[] }[] = [];
     const map = new Map<string, TaskDto[]>();
-
     for (const task of tasks) {
-      const key = getCompletedDateKey(task);
-      if (!map.has(key)) {
-        map.set(key, []);
-      }
-      map.get(key)!.push(task);
+      const key = getLocalDateKey(task.completedAt ?? task.updatedAt) ?? today;
+      const arr = map.get(key) ?? [];
+      arr.push(task);
+      map.set(key, arr);
     }
 
-    for (const [dateKey, groupTasks] of map.entries()) {
-      const rel = relativeDay(dateKey, today, lang);
-      let label: string;
-      if (rel === (lang === 'fa' ? 'امروز' : 'Today')) {
-        label = `${lang === 'fa' ? 'امروز' : 'Today'} · ${formatShort(dateKey, lang)}`;
-      } else if (rel === (lang === 'fa' ? 'دیروز' : 'Yesterday')) {
-        label = `${lang === 'fa' ? 'دیروز' : 'Yesterday'} · ${formatMid(dateKey, lang)}`;
-      } else {
-        label = formatMid(dateKey, lang);
-      }
-      groups.push({ dateKey, label, tasks: groupTasks });
-    }
-
-    return groups;
+    return [...map.entries()].map(([dateKey, groupTasks]) => ({
+      dateKey,
+      label: formatDayGroupLabel(dateKey, today, lang),
+      tasks: groupTasks,
+    }));
   }, [tasks, today, lang]);
-
-  const toggleGroup = (dateKey: string) => {
-    setCollapsedGroups((prev) => ({ ...prev, [dateKey]: !prev[dateKey] }));
-  };
 
   const projectMenuItems = [
     {
@@ -454,7 +440,6 @@ export function CompletedPage() {
   return (
     <PageContainer>
       <PageHeader
-        eyebrow={todayLong}
         title={t('nav.completed')}
         subtitle={
           lang === 'fa'
@@ -508,7 +493,7 @@ export function CompletedPage() {
                 {batch.selectionMode
                   ? batch.selectedCount > 0
                     ? lang === 'fa'
-                      ? `${batch.selectedCount} انتخاب شده`
+                      ? `${toPersianDigits(batch.selectedCount)} انتخاب شده`
                       : `${batch.selectedCount} selected`
                     : t('common.done')
                   : lang === 'fa'
@@ -535,7 +520,7 @@ export function CompletedPage() {
             }
           >
             {/* Main completed list */}
-            <div className="flex min-w-0 flex-col gap-6">
+            <div className="min-w-0">
               {isPending ? (
                 <ListSkeleton rows={6} />
               ) : isError ? (
@@ -556,54 +541,30 @@ export function CompletedPage() {
                     : 'Completed tasks will stay here so you can review finished work or restore items to your workspace.'}
                 </EmptyState>
               ) : (
-                groupedTasks.map((group) => {
-                  const collapsed = !!collapsedGroups[group.dateKey];
-                  return (
-                    <div
-                      key={group.dateKey}
-                      className="border-line bg-surface/50 rounded-card overflow-hidden border"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => toggleGroup(group.dateKey)}
-                        className="hover:bg-surface-raised flex w-full items-center justify-between px-4 py-3 text-left rtl:text-right transition-colors"
-                        aria-expanded={!collapsed}
-                      >
-                        <div className="flex items-center gap-2">
-                          <Icon
-                            name={collapsed ? 'chevron-right' : 'chevron-down'}
-                            size="sm"
-                            className="text-ink-muted"
-                          />
-                          <span className="text-body text-ink font-medium">{group.label}</span>
-                          <span className="text-meta text-ink-subtle ml-1 rtl:ml-0 rtl:mr-1 font-mono">
-                            {lang === 'fa' ? toPersianDigits(group.tasks.length) : group.tasks.length}
-                          </span>
-                        </div>
-                      </button>
-
-                      {!collapsed && (
-                        <ul className="border-line divide-line divide-y border-t">
-                          {group.tasks.map((task) => (
-                            <CompletedTaskRow
-                              key={task.id}
-                              task={task}
-                              isSelected={task.id === taskId}
-                              isBatchSelected={batch.selectedIds.has(task.id)}
-                              selectionMode={batch.selectionMode}
-                              onOpen={open}
-                              onToggleSelect={batch.toggleSelect}
-                              onStartSelect={batch.startSelectionWith}
-                              onToggleDone={actions.toggleDone}
-                              onEdit={actions.edit}
-                              onDelete={setTaskToDelete}
-                            />
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  );
-                })
+                groupedTasks.map((group) => (
+                  <TaskSection
+                    key={group.dateKey}
+                    testId="completed-group"
+                    title={group.label}
+                    count={group.tasks.length}
+                  >
+                    {group.tasks.map((task) => (
+                      <CompletedTaskRow
+                        key={task.id}
+                        task={task}
+                        isSelected={task.id === taskId}
+                        isBatchSelected={batch.selectedIds.has(task.id)}
+                        selectionMode={batch.selectionMode}
+                        onOpen={open}
+                        onToggleSelect={batch.toggleSelect}
+                        onStartSelect={batch.startSelectionWith}
+                        onToggleDone={actions.toggleDone}
+                        onEdit={actions.edit}
+                        onDelete={setTaskToDelete}
+                      />
+                    ))}
+                  </TaskSection>
+                ))
               )}
             </div>
 
