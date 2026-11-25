@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { Icon } from '@/shared/ui';
 import { useUiStore } from '@/stores/ui.store';
@@ -83,21 +83,25 @@ export function TaskDragTrashZone() {
   const prevInBottomThirdRef = useRef(false);
   const prevNearTrashRef = useRef(false);
 
-  // Keep latest actions & state in ref
+  // Keep latest actions & state in ref so drag listeners never tear down mid-drag
   const stateRef = useRef({
     draggedTask,
     batchTasks,
     effectsEnabled,
     flyingItem,
+    actions,
+    batchActions,
   });
   stateRef.current = {
     draggedTask,
     batchTasks,
     effectsEnabled,
     flyingItem,
+    actions,
+    batchActions,
   };
 
-  const resetDropZoneDOM = () => {
+  const resetDropZoneDOM = useCallback(() => {
     if (rafIdRef.current !== null) {
       cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;
@@ -121,9 +125,9 @@ export function TaskDragTrashZone() {
       trashIconWrapperRef.current.classList.remove(...ACTIVE_ICON_CLASSES);
       trashIconWrapperRef.current.classList.add(...DEFAULT_ICON_CLASSES);
     }
-  };
+  }, []);
 
-  const flushDomUpdates = () => {
+  const flushDomUpdates = useCallback(() => {
     rafIdRef.current = null;
     const { clientX, clientY } = lastCoordsRef.current;
 
@@ -149,13 +153,9 @@ export function TaskDragTrashZone() {
       isOverDateGroup = false;
     }
 
-    // Reduced deletion detection area:
-    // The trash can circle has radius 28px.
-    // We restrict activation to dist < 64px from the circle center AND strictly NOT over a date group.
     const dist = Math.hypot(clientX - trashX, clientY - trashY);
-    const nearTrash = inBottomThird && !isOverDateGroup && dist < 64;
+    const nearTrash = inBottomThird && !isOverDateGroup && dist < 72;
 
-    // Only update container classes when entering/leaving bottom 1/3
     if (inBottomThird !== prevInBottomThirdRef.current) {
       prevInBottomThirdRef.current = inBottomThird;
       if (trashContainerRef.current) {
@@ -169,11 +169,9 @@ export function TaskDragTrashZone() {
       }
     }
 
-    // Only update red glow and circle activation when entering/leaving near trash zone
     if (nearTrash !== prevNearTrashRef.current) {
       prevNearTrashRef.current = nearTrash;
 
-      // Ambient red light: ONLY shines when near trash can and activates it
       if (ambientGlowRef.current) {
         if (nearTrash) {
           ambientGlowRef.current.classList.remove('opacity-0');
@@ -184,7 +182,6 @@ export function TaskDragTrashZone() {
         }
       }
 
-      // Trash circle: turns vivid red when near trash
       if (trashCircleRef.current) {
         if (nearTrash) {
           trashCircleRef.current.classList.remove(...DEFAULT_CIRCLE_CLASSES);
@@ -205,112 +202,141 @@ export function TaskDragTrashZone() {
         }
       }
     }
-  };
+  }, []);
 
-  const handlePointerCoords = (clientX: number, clientY: number) => {
-    lastCoordsRef.current = { clientX, clientY };
-    if (rafIdRef.current === null) {
-      rafIdRef.current = requestAnimationFrame(flushDomUpdates);
-    }
-  };
+  const handlePointerCoords = useCallback(
+    (clientX: number, clientY: number) => {
+      lastCoordsRef.current = { clientX, clientY };
+      if (rafIdRef.current === null) {
+        rafIdRef.current = requestAnimationFrame(flushDomUpdates);
+      }
+    },
+    [flushDomUpdates],
+  );
 
-  const handleDropCoords = (dropX: number, dropY: number) => {
-    // Collision check: if the drop location is over a date group, do NOT delete!
-    try {
-      const dropEl = document.elementFromPoint(dropX, dropY);
-      if (dropEl?.closest('[data-drop-zone="date-group"], [data-testid="upcoming-group"]')) {
+  const handleDropCoords = useCallback(
+    (dropX: number, dropY: number) => {
+      let isOverDateGroup = false;
+      let hitTrashEl = false;
+      try {
+        const dropEl = document.elementFromPoint(dropX, dropY);
+        if (dropEl?.closest('[data-drop-zone="date-group"], [data-testid="upcoming-group"]')) {
+          isOverDateGroup = true;
+        }
+        if (dropEl?.closest('[data-drop-zone="trash"]')) {
+          hitTrashEl = true;
+        }
+      } catch {
+        // Element from point might fail in detached or cross-origin frames
+      }
+
+      if (isOverDateGroup && !hitTrashEl) {
         resetDropZoneDOM();
         endDrag();
         return;
       }
-    } catch {
-      // Element from point might fail in detached or cross-origin frames
-    }
 
-    const isNear = prevNearTrashRef.current;
-    const task = stateRef.current.draggedTask;
-    const batch = stateRef.current.batchTasks;
-    const effects = stateRef.current.effectsEnabled;
-
-    if (isNear && task) {
       const isMobile = window.innerWidth < 768;
       const trashBottom = isMobile ? 80 : 32;
       const trashRadius = 28;
       const trashX = window.innerWidth / 2;
       const trashY = window.innerHeight - trashBottom - trashRadius;
+      const dist = Math.hypot(dropX - trashX, dropY - trashY);
+      const rect = trashCircleRef.current?.getBoundingClientRect();
+      const inRect = rect
+        ? dropX >= rect.left - 24 &&
+          dropX <= rect.right + 24 &&
+          dropY >= rect.top - 24 &&
+          dropY <= rect.bottom + 24
+        : false;
+      const inBottomThird = dropY > window.innerHeight * (2 / 3);
+      const isNear = hitTrashEl || inRect || prevNearTrashRef.current || (inBottomThird && dist < 72);
 
-      if (effects) {
-        // Initialize flying animation moving the item into the center of the trash can
-        setFlyingItem({
-          title: task.title,
-          startX: dropX || trashX,
-          startY: dropY || trashY - 100,
-          deltaX: trashX - (dropX || trashX),
-          deltaY: trashY - (dropY || trashY - 100),
-        });
-        setIsFlying(false);
+      const task = stateRef.current.draggedTask;
+      const batch = stateRef.current.batchTasks;
+      const effects = stateRef.current.effectsEnabled;
 
-        // Keep trash container visible during animation
-        if (trashContainerRef.current) {
-          trashContainerRef.current.classList.remove(...CONTAINER_HIDDEN_CLASSES);
-          trashContainerRef.current.classList.add(...CONTAINER_VISIBLE_CLASSES);
-        }
-
-        // Trigger motion in next frame
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            setIsFlying(true);
+      if (isNear && task) {
+        useTaskDragStore.getState().setDropping(true);
+        if (effects) {
+          setFlyingItem({
+            title: task.title,
+            startX: dropX || trashX,
+            startY: dropY || trashY - 100,
+            deltaX: trashX - (dropX || trashX),
+            deltaY: trashY - (dropY || trashY - 100),
           });
-        });
-
-        // Trash can swallow recoil + deletion sound + ripple burst
-        setTimeout(() => {
-          setIsSwallowing(true);
-          setShowBurst(true);
-          playDeletionSound();
-          setTimeout(() => setIsSwallowing(false), 200);
-          setTimeout(() => setShowBurst(false), 450);
-        }, 220);
-
-        // Complete deletion and cleanup
-        setTimeout(() => {
-          if (batch && batch.length > 1) {
-            batchActions.deleteTasks(batch);
-          } else {
-            actions.deleteTask(task);
-          }
-          setFlyingItem(null);
           setIsFlying(false);
+
+          if (trashContainerRef.current) {
+            trashContainerRef.current.classList.remove(...CONTAINER_HIDDEN_CLASSES);
+            trashContainerRef.current.classList.add(...CONTAINER_VISIBLE_CLASSES);
+          }
+
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              setIsFlying(true);
+            });
+          });
+
+          setTimeout(() => {
+            setIsSwallowing(true);
+            setShowBurst(true);
+            playDeletionSound();
+            setTimeout(() => setIsSwallowing(false), 200);
+            setTimeout(() => setShowBurst(false), 450);
+          }, 220);
+
+          setTimeout(() => {
+            if (batch && batch.length > 1) {
+              stateRef.current.batchActions.deleteTasks(batch);
+            } else {
+              stateRef.current.actions.deleteTask(task);
+            }
+            setFlyingItem(null);
+            setIsFlying(false);
+            resetDropZoneDOM();
+            endDrag();
+          }, 360);
+        } else {
+          if (batch && batch.length > 1) {
+            stateRef.current.batchActions.deleteTasks(batch);
+          } else {
+            stateRef.current.actions.deleteTask(task);
+          }
           resetDropZoneDOM();
           endDrag();
-        }, 360);
-      } else {
-        // Direct deletion without animations
-        if (batch && batch.length > 1) {
-          batchActions.deleteTasks(batch);
-        } else {
-          actions.deleteTask(task);
         }
+      } else {
         resetDropZoneDOM();
         endDrag();
       }
-    } else {
-      resetDropZoneDOM();
-      endDrag();
-    }
-  };
+    },
+    [endDrag, resetDropZoneDOM],
+  );
 
   useEffect(() => {
     if (!draggedTask) {
-      resetDropZoneDOM();
+      if (!useTaskDragStore.getState().isDropping) {
+        resetDropZoneDOM();
+      }
       return;
     }
 
-    // HTML5 Drag & Drop handlers (desktop)
+    const handleDragEnter = (e: DragEvent) => {
+      const dropTarget = e.target as HTMLElement | null;
+      if (dropTarget?.closest('[data-drop-zone="date-group"], [data-testid="upcoming-group"]')) {
+        return;
+      }
+      e.preventDefault();
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = 'move';
+      }
+    };
+
     const handleDragOver = (e: DragEvent) => {
       const dropTarget = e.target as HTMLElement | null;
       if (dropTarget?.closest('[data-drop-zone="date-group"], [data-testid="upcoming-group"]')) {
-        // Over a date group: let the date group handle dragover without trash collision
         handlePointerCoords(e.clientX, e.clientY);
         return;
       }
@@ -323,8 +349,10 @@ export function TaskDragTrashZone() {
 
     const handleDrop = (e: DragEvent) => {
       const dropTarget = e.target as HTMLElement | null;
-      if (dropTarget?.closest('[data-drop-zone="date-group"], [data-testid="upcoming-group"]')) {
-        // Dropped on a date group: hand off completely to the date group handler
+      if (
+        dropTarget?.closest('[data-drop-zone="date-group"], [data-testid="upcoming-group"]') &&
+        !dropTarget.closest('[data-drop-zone="trash"]')
+      ) {
         resetDropZoneDOM();
         return;
       }
@@ -334,13 +362,12 @@ export function TaskDragTrashZone() {
     };
 
     const handleDragEnd = () => {
-      if (!stateRef.current.flyingItem) {
+      if (!useTaskDragStore.getState().isDropping && !stateRef.current.flyingItem) {
         resetDropZoneDOM();
         endDrag();
       }
     };
 
-    // Custom touch drag handlers (mobile)
     const handleTouchDragMove = (e: Event) => {
       const customEvent = e as CustomEvent<{ clientX: number; clientY: number }>;
       handlePointerCoords(customEvent.detail.clientX, customEvent.detail.clientY);
@@ -352,12 +379,13 @@ export function TaskDragTrashZone() {
     };
 
     const handleTouchDragCancel = () => {
-      if (!stateRef.current.flyingItem) {
+      if (!useTaskDragStore.getState().isDropping && !stateRef.current.flyingItem) {
         resetDropZoneDOM();
         endDrag();
       }
     };
 
+    window.addEventListener('dragenter', handleDragEnter);
     window.addEventListener('dragover', handleDragOver);
     window.addEventListener('drop', handleDrop);
     window.addEventListener('dragend', handleDragEnd);
@@ -367,6 +395,7 @@ export function TaskDragTrashZone() {
     window.addEventListener(TASK_DRAG_EVENTS.CANCEL, handleTouchDragCancel);
 
     return () => {
+      window.removeEventListener('dragenter', handleDragEnter);
       window.removeEventListener('dragover', handleDragOver);
       window.removeEventListener('drop', handleDrop);
       window.removeEventListener('dragend', handleDragEnd);
@@ -380,7 +409,7 @@ export function TaskDragTrashZone() {
         rafIdRef.current = null;
       }
     };
-  }, [draggedTask, endDrag, actions, batchActions]);
+  }, [draggedTask, endDrag, handleDropCoords, handlePointerCoords, resetDropZoneDOM]);
 
   const isActiveDrag = Boolean(draggedTask || flyingItem);
   if (!isActiveDrag) return null;
@@ -458,11 +487,21 @@ export function TaskDragTrashZone() {
             role="region"
             data-drop-zone="trash"
             aria-label="Trash drop zone"
+            onDragEnter={(e) => {
+              e.preventDefault();
+              if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+            }}
             onDragOver={(e) => {
               e.preventDefault();
               if (e.dataTransfer) {
                 e.dataTransfer.dropEffect = 'move';
               }
+              handlePointerCoords(e.clientX, e.clientY);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              handleDropCoords(e.clientX, e.clientY);
             }}
             className={cn(
               'pointer-events-auto flex size-14 cursor-pointer select-none items-center justify-center rounded-full transition-all duration-200',

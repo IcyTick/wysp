@@ -8,7 +8,6 @@ import {
   formatMonth,
   monthGrid,
   monthOf,
-  relativeDay,
   toPersianDigits,
 } from '@/shared/lib/dates';
 import {
@@ -34,10 +33,11 @@ import { useOpenTask, useToday } from '../hooks/useOpenTask';
 import { useTaskActions } from '../hooks/useTaskActions';
 import { isTaskOnDate } from '../lib/display';
 import { useTaskFilters } from '../lib/filters';
+import { groupTasks } from '../lib/grouping';
 
 type View = 'list' | 'calendar';
 
-/** Future tasks only (list) or the whole month by due date (calendar). One page, two views, one set of filters. */
+/** All tasks from all time, with filters, grouping options, and calendar view. */
 export function UpcomingPage() {
   const today = useToday();
   const nav = useNavigate();
@@ -49,7 +49,7 @@ export function UpcomingPage() {
   const { filters, set, reset, isActive, query } = useTaskFilters({
     sort: 'due',
     order: 'asc',
-    hideCompleted: view === 'list',
+    groupBy: 'due',
   });
 
   const setParam = (k: string, v: string | null) =>
@@ -63,24 +63,12 @@ export function UpcomingPage() {
       { replace: true },
     );
 
-  // ── list view ──
-  const list = useTaskList({ ...query, from: today, today, pageSize: 100 }, view === 'list');
-  const groups = useMemo(() => {
-    const m = new Map<string, TaskDto[]>();
-    for (const t of list.items) {
-      const d = t.startDate ? (t.startDate >= today ? t.startDate : today) : (t.dueDate ?? today);
-      if (d) {
-        let arr = m.get(d);
-        if (!arr) {
-          arr = [];
-          m.set(d, arr);
-        }
-        arr.push(t);
-      }
-    }
-    return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [list.items, today]);
-  const groupByDate = filters.sort === 'due';
+  // ── list view: all tasks from all time ──
+  const list = useTaskList({ ...query, today, pageSize: 100 }, view === 'list');
+  const groups = useMemo(
+    () => groupTasks(list.items, filters.groupBy, today, language),
+    [list.items, filters.groupBy, today, language],
+  );
 
   // ── calendar view ──
   const rawMonth = sp.get('month');
@@ -100,7 +88,7 @@ export function UpcomingPage() {
       p.set('date', selected);
     }
     const qs = p.toString();
-    return `/upcoming${qs ? `?${qs}` : ''}`;
+    return `/tasks${qs ? `?${qs}` : ''}`;
   }, [sp, view, month, selected]);
 
   const addTask = (due?: string) =>
@@ -211,8 +199,10 @@ export function UpcomingPage() {
   return (
     <PageContainer>
       <PageHeader
-        title={t('upcomingTitle', 'Upcoming')}
-        subtitle={t('upcomingSubtitle', 'Scheduled for tomorrow and beyond.')}
+        title={t('tasks', 'Tasks')}
+        subtitle={
+          language === 'fa' ? 'همه وظایف در تمام زمان‌ها.' : 'All your tasks across all dates.'
+        }
         actions={
           <Button
             variant="primary"
@@ -248,7 +238,7 @@ export function UpcomingPage() {
           reset={reset}
           isActive={isActive}
           total={total}
-          show={{ sort: view === 'list' }}
+          show={{ sort: view === 'list', status: true, groupBy: view === 'list' }}
           selectionProps={
             view === 'list'
               ? {
@@ -275,7 +265,7 @@ export function UpcomingPage() {
               <ListSkeleton rows={4} />
             ) : list.isError ? (
               <ErrorState
-                title={language === 'fa' ? 'بارگذاری وظایف با خطا مواجه شد.' : 'Couldn’t load upcoming tasks.'}
+                title={language === 'fa' ? 'بارگذاری وظایف با خطا مواجه شد.' : 'Couldn’t load tasks.'}
                 onRetry={() => void list.refetch()}
               />
             ) : list.items.length === 0 ? (
@@ -286,73 +276,21 @@ export function UpcomingPage() {
                 />
               ) : (
                 <EmptyState
-                  title={t('emptyUpcomingTitle', 'Nothing coming up.')}
+                  title={language === 'fa' ? 'هنوز وظیفه‌ای ثبت نشده است.' : 'No tasks yet.'}
                   action={
                     <Button variant="primary" leadingIcon="add" onClick={() => addTask()}>
                       {t('addTask', 'Add a task')}
                     </Button>
                   }
                 >
-                  {t('emptyUpcomingMsg', 'Tasks scheduled for today or later will appear here.')}
+                  {language === 'fa'
+                    ? 'همه وظایف شما در این بخش نمایش داده می‌شوند.'
+                    : 'All of your tasks across all dates will appear here.'}
                 </EmptyState>
               )
-            ) : groupByDate ? (
+            ) : filters.groupBy === 'none' ? (
               <>
-                {groups.map(([date, tasks]) => {
-                  const isTarget = hoveredDate === date;
-                  const isCurrentGroup =
-                    draggedTask &&
-                    (draggedTask.startDate
-                      ? draggedTask.startDate >= today
-                        ? draggedTask.startDate
-                        : today
-                      : (draggedTask.dueDate ?? today)) === date;
-
-                  return (
-                    <TaskSection
-                      key={date}
-                      testId="upcoming-group"
-                      title={
-                        <>
-                          <span className="max-md:hidden">
-                            {relativeDay(date, today, language) ? `${relativeDay(date, today, language)} · ` : ''}
-                            {formatLong(date, language)}
-                          </span>
-                          <span className="text-link md:hidden">
-                            {formatLong(date, language).replace(/, \d{4}$/, '')}
-                          </span>
-                        </>
-                      }
-                      count={tasks.length}
-                      isDropTarget={isTarget && !isCurrentGroup}
-                      onDragOver={(e) => {
-                        if (!draggedTaskId) return;
-                        e.preventDefault();
-                        e.stopPropagation();
-                        e.dataTransfer.dropEffect = 'move';
-                        if (hoveredDate !== date) {
-                          setHoveredDate(date);
-                        }
-                      }}
-                      onDragLeave={(e) => {
-                        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                          if (hoveredDate === date) {
-                            setHoveredDate(null);
-                          }
-                        }
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setHoveredDate(null);
-                        if (!draggedTask || isCurrentGroup) return;
-                        handleMoveTask(draggedTask, date);
-                      }}
-                    >
-                      {tasks.map(rowFor)}
-                    </TaskSection>
-                  );
-                })}
+                <ul className="m-0 flex list-none flex-col p-0 px-1">{list.items.map(rowFor)}</ul>
                 {list.hasNextPage ? (
                   <div className="mt-6 text-center">
                     <Button
@@ -366,7 +304,61 @@ export function UpcomingPage() {
               </>
             ) : (
               <>
-                <ul className="m-0 flex list-none flex-col p-0 px-1">{list.items.map(rowFor)}</ul>
+                {groups.map((group) => {
+                  const date = group.date;
+                  const isTarget = !!date && hoveredDate === date;
+                  const isCurrentGroup =
+                    !!date &&
+                    !!draggedTask &&
+                    (draggedTask.dueDate ?? draggedTask.startDate ?? '') === date;
+
+                  return (
+                    <TaskSection
+                      key={group.key}
+                      testId={date ? 'upcoming-group' : `group-${group.key}`}
+                      title={group.label}
+                      count={group.tasks.length}
+                      isDropTarget={!!date && isTarget && !isCurrentGroup}
+                      onDragOver={
+                        date
+                          ? (e) => {
+                              if (!draggedTaskId) return;
+                              e.preventDefault();
+                              e.stopPropagation();
+                              e.dataTransfer.dropEffect = 'move';
+                              if (hoveredDate !== date) {
+                                setHoveredDate(date);
+                              }
+                            }
+                          : undefined
+                      }
+                      onDragLeave={
+                        date
+                          ? (e) => {
+                              if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                                if (hoveredDate === date) {
+                                  setHoveredDate(null);
+                                }
+                              }
+                            }
+                          : undefined
+                      }
+                      onDrop={
+                        date
+                          ? (e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setHoveredDate(null);
+                              if (!draggedTask || isCurrentGroup) return;
+                              handleMoveTask(draggedTask, date);
+                            }
+                          : undefined
+                      }
+                    >
+                      {group.tasks.map(rowFor)}
+                    </TaskSection>
+                  );
+                })}
                 {list.hasNextPage ? (
                   <div className="mt-6 text-center">
                     <Button
@@ -456,7 +448,11 @@ export function UpcomingPage() {
                     <span>{language === 'fa' ? 'کادر: تاریخ انتخاب شده' : 'Outline: selected date'}</span>
                   </p>
                   {cal.data && cal.data.total > cal.data.items.length ? (
-                    <Alert tone="info" title={language === 'fa' ? `نمایش ${toPersianDigits(200)} وظیفه اول` : 'Showing the first 200 tasks'} className="mt-4">
+                    <Alert
+                      tone="info"
+                      title={language === 'fa' ? `نمایش ${toPersianDigits(200)} وظیفه اول` : 'Showing the first 200 tasks'}
+                      className="mt-4"
+                    >
                       {language === 'fa' ? 'برای مشاهده تمام موارد، فیلترها را محدودتر کنید.' : 'Narrow the filters to see everything in this month.'}
                     </Alert>
                   ) : null}
@@ -512,3 +508,5 @@ export function UpcomingPage() {
     </PageContainer>
   );
 }
+
+export const TasksPage = UpcomingPage;

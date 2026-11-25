@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { PageContainer, PageHeader, SplitLayout } from '@/layouts';
-import { formatShort } from '@/shared/lib/dates';
 import { Button, EmptyState, ErrorState, ListSkeleton } from '@/shared/ui';
 import { useT } from '@/shared/lib/i18n';
 import { BatchActionBar } from '../components/BatchActionBar';
@@ -15,35 +14,60 @@ import { useOpenTask, useToday } from '../hooks/useOpenTask';
 import { useTaskActions } from '../hooks/useTaskActions';
 import { isDone } from '../lib/display';
 import { useTaskFilters } from '../lib/filters';
+import { getLocalDateKey, groupTasks } from '../lib/grouping';
 
-/** Overdue + due today (+ completed today), with the details you need. */
+/** Overdue + due today + completed today, grouped by completion by default with full grouping options. */
 export function TodayPage() {
   const today = useToday();
   const nav = useNavigate();
   const actions = useTaskActions();
   const { t, language } = useT();
   const { taskId, open, close } = useOpenTask();
-  const { filters, set, reset, isActive, query } = useTaskFilters({ sort: 'due', order: 'asc' });
+  const { filters, set, reset, isActive, query } = useTaskFilters({
+    sort: 'due',
+    order: 'asc',
+    groupBy: 'completion',
+  });
 
   const base = { ...query, today, pageSize: 100 };
   const overdue = useTaskList({ ...base, due: 'overdue' });
   const dueToday = useTaskList({ ...base, due: 'today' });
-  const pending = overdue.isPending || dueToday.isPending;
-  const failed = overdue.isError || dueToday.isError;
-  const open_ = useMemo(() => dueToday.items.filter((t) => !isDone(t)), [dueToday.items]);
-  const completed = useMemo(() => dueToday.items.filter(isDone), [dueToday.items]);
-  const empty = !pending && !failed && overdue.items.length + dueToday.items.length === 0;
+  const includeCompleted =
+    !filters.hideCompleted && (!filters.status || filters.status === 'DONE');
+  const completedPool = useTaskList(
+    { ...query, status: ['DONE'], today, pageSize: 100 },
+    includeCompleted,
+  );
+
+  const pending = overdue.isPending || dueToday.isPending || (includeCompleted && completedPool.isPending);
+  const failed = overdue.isError || dueToday.isError || (includeCompleted && completedPool.isError);
+
+  const allTasks = useMemo(() => {
+    const map = new Map<string, (typeof overdue.items)[number]>();
+    for (const item of overdue.items) map.set(item.id, item);
+    for (const item of dueToday.items) map.set(item.id, item);
+    if (includeCompleted) {
+      for (const item of completedPool.items) {
+        if (isDone(item) && getLocalDateKey(item.completedAt ?? item.updatedAt) === today) {
+          map.set(item.id, item);
+        }
+      }
+    }
+    return [...map.values()];
+  }, [overdue.items, dueToday.items, completedPool.items, includeCompleted, today]);
+
+  const groups = useMemo(
+    () => groupTasks(allTasks, filters.groupBy, today, language),
+    [allTasks, filters.groupBy, today, language],
+  );
+
+  const empty = !pending && !failed && allTasks.length === 0;
   const location = useLocation();
   const currentFrom = useMemo(
     () => encodeURIComponent(location.pathname + location.search),
     [location.pathname, location.search],
   );
   const addTask = () => nav(`/tasks/new?due=${today}&from=${currentFrom}`);
-
-  const allTasks = useMemo(
-    () => [...overdue.items, ...dueToday.items],
-    [overdue.items, dueToday.items],
-  );
   const batch = useBatchSelection(allTasks);
 
   const row = (t: (typeof overdue.items)[number]) => (
@@ -79,8 +103,8 @@ export function TodayPage() {
           set={set}
           reset={reset}
           isActive={isActive}
-          total={overdue.total + dueToday.total}
-          show={{ status: true }}
+          total={allTasks.length}
+          show={{ status: true, groupBy: true }}
           compact
           selectionProps={{
             selectionMode: batch.selectionMode,
@@ -105,6 +129,7 @@ export function TodayPage() {
               onRetry={() => {
                 void overdue.refetch();
                 void dueToday.refetch();
+                if (includeCompleted) void completedPool.refetch();
               }}
             />
           ) : empty ? (
@@ -127,27 +152,34 @@ export function TodayPage() {
                 {t('emptyTodayMsg', 'No tasks due today. Capture a thought when it comes, and find its next step later.')}
               </EmptyState>
             )
+          ) : filters.groupBy === 'none' ? (
+            <>
+              <ul className="m-0 flex list-none flex-col gap-3 p-0">{allTasks.map(row)}</ul>
+              {overdue.hasNextPage || dueToday.hasNextPage ? (
+                <div className="mt-6 text-center">
+                  <Button
+                    onClick={() => {
+                      if (overdue.hasNextPage) void overdue.fetchNextPage();
+                      if (dueToday.hasNextPage) void dueToday.fetchNextPage();
+                    }}
+                  >
+                    {t('showMore', 'Show more')}
+                  </Button>
+                </div>
+              ) : null}
+            </>
           ) : (
             <>
-              {overdue.items.length ? (
-                <TaskSection testId="section-overdue" title={t('overdue', 'Overdue')} count={overdue.total}>
-                  {overdue.items.map(row)}
-                </TaskSection>
-              ) : null}
-              {open_.length ? (
+              {groups.map((g) => (
                 <TaskSection
-                  testId="section-today"
-                  title={<>{t('dueToday', 'Due today')} · {formatShort(today, language)}</>}
-                  count={open_.length}
+                  key={g.key}
+                  testId={`section-${g.key}`}
+                  title={g.label}
+                  count={g.tasks.length}
                 >
-                  {open_.map(row)}
+                  {g.tasks.map(row)}
                 </TaskSection>
-              ) : null}
-              {completed.length ? (
-                <TaskSection testId="section-completed" title={t('completed', 'Completed')} count={completed.length}>
-                  {completed.map(row)}
-                </TaskSection>
-              ) : null}
+              ))}
               {overdue.hasNextPage || dueToday.hasNextPage ? (
                 <div className="mt-6 text-center">
                   <Button

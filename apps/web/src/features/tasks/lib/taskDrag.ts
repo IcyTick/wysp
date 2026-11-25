@@ -4,15 +4,19 @@ import type { TaskDto } from '@wysp/shared';
 interface TaskDragStore {
   draggedTask: TaskDto | null;
   batchTasks: TaskDto[] | null;
+  isDropping: boolean;
   startDrag: (task: TaskDto, batchTasks?: TaskDto[] | null) => void;
+  setDropping: (dropping: boolean) => void;
   endDrag: () => void;
 }
 
 export const useTaskDragStore = create<TaskDragStore>((set) => ({
   draggedTask: null,
   batchTasks: null,
-  startDrag: (task, batchTasks = null) => set({ draggedTask: task, batchTasks }),
-  endDrag: () => set({ draggedTask: null, batchTasks: null }),
+  isDropping: false,
+  startDrag: (task, batchTasks = null) => set({ draggedTask: task, batchTasks, isDropping: false }),
+  setDropping: (isDropping) => set({ isDropping }),
+  endDrag: () => set({ draggedTask: null, batchTasks: null, isDropping: false }),
 }));
 
 /**

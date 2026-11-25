@@ -31,7 +31,9 @@ const safeFrom = (from: string | null) =>
   from && from.startsWith('/') && !from.startsWith('//') ? from : '/today';
 const getBackLabel = (from: string, lang: string) => {
   if (from.startsWith('/inbox')) return lang === 'fa' ? 'صندوق ورودی' : 'Inbox';
-  if (from.startsWith('/upcoming')) return lang === 'fa' ? 'آینده' : 'Upcoming';
+  if (from.startsWith('/tasks') && !from.startsWith('/tasks/'))
+    return lang === 'fa' ? 'وظایف' : 'Tasks';
+  if (from.startsWith('/upcoming')) return lang === 'fa' ? 'وظایف' : 'Tasks';
   if (from.startsWith('/projects')) return lang === 'fa' ? 'پروژه‌ها' : 'Projects';
   if (from.startsWith('/groups')) return lang === 'fa' ? 'گروه‌ها' : 'Groups';
   return lang === 'fa' ? 'امروز' : 'Today';

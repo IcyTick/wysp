@@ -9,6 +9,7 @@ import type {
   TaskStatus,
 } from '@wysp/shared';
 import { PRIORITY, PROJECT_STATUS_FILTER, SORT_ORDER, TASK_SORT, TASK_STATUS } from '@wysp/shared';
+import { TASK_GROUP_BY, type TaskGroupBy } from './grouping';
 
 export interface FilterState {
   q: string;
@@ -21,24 +22,27 @@ export interface FilterState {
   projectStatus: ProjectStatusFilter;
   sort: TaskSort;
   order: SortOrder;
+  groupBy: TaskGroupBy;
 }
 
 export interface FilterDefaults {
   sort: TaskSort;
   order: SortOrder;
   hideCompleted?: boolean;
+  groupBy?: TaskGroupBy;
 }
 
 const oneOf = <T extends string>(v: string | null, list: readonly T[], fallback: T): T =>
   v !== null && (list as readonly string[]).includes(v) ? (v as T) : fallback;
 
 /**
- * Filter/sort/search state lives in the URL (shareable, survives refresh, back button works).
+ * Filter/sort/search/group state lives in the URL (shareable, survives refresh, back button works).
  * Values equal to the page's defaults are omitted from the URL.
  */
 export function useTaskFilters(defaults: FilterDefaults) {
   const [sp, setSp] = useSearchParams();
   const hideDefault = defaults.hideCompleted ?? false;
+  const groupDefault = defaults.groupBy ?? 'due';
 
   const filters: FilterState = useMemo(
     () => ({
@@ -51,8 +55,9 @@ export function useTaskFilters(defaults: FilterDefaults) {
       projectStatus: oneOf(sp.get('pstatus'), PROJECT_STATUS_FILTER, 'ACTIVE'),
       sort: oneOf(sp.get('sort'), TASK_SORT, defaults.sort),
       order: oneOf(sp.get('order'), SORT_ORDER, defaults.order),
+      groupBy: oneOf(sp.get('group'), TASK_GROUP_BY, groupDefault),
     }),
-    [sp, defaults.sort, defaults.order, hideDefault],
+    [sp, defaults.sort, defaults.order, hideDefault, groupDefault],
   );
 
   const set = useCallback(
@@ -72,12 +77,13 @@ export function useTaskFilters(defaults: FilterDefaults) {
           if ('projectStatus' in patch) put('pstatus', patch.projectStatus ?? 'ACTIVE', 'ACTIVE');
           if ('sort' in patch) put('sort', patch.sort ?? defaults.sort, defaults.sort);
           if ('order' in patch) put('order', patch.order ?? defaults.order, defaults.order);
+          if ('groupBy' in patch) put('group', patch.groupBy ?? groupDefault, groupDefault);
           return next;
         },
         { replace: true },
       );
     },
-    [setSp, defaults.sort, defaults.order, hideDefault],
+    [setSp, defaults.sort, defaults.order, hideDefault, groupDefault],
   );
 
   const reset = useCallback(
@@ -95,6 +101,7 @@ export function useTaskFilters(defaults: FilterDefaults) {
             'pstatus',
             'sort',
             'order',
+            'group',
           ])
             next.delete(k);
           return next;
@@ -109,7 +116,8 @@ export function useTaskFilters(defaults: FilterDefaults) {
     filters.hideCompleted !== hideDefault ||
     filters.projectStatus !== 'ACTIVE' ||
     filters.sort !== defaults.sort ||
-    filters.order !== defaults.order;
+    filters.order !== defaults.order ||
+    filters.groupBy !== groupDefault;
 
   /** API query fragment (page-specific `due`/`today` etc. are added by the page). */
   const query = useMemo((): TaskListQuery => {

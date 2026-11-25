@@ -4,7 +4,7 @@ import { PRIORITY } from '@wysp/shared';
 import { cn } from '@/shared/lib/cn';
 import { timeAgo } from '@/shared/lib/dates';
 import { useLongPress } from '@/shared/hooks/useLongPress';
-import { Button, Checkbox, DropdownMenu, Icon, IconButton } from '@/shared/ui';
+import { Checkbox, DropdownMenu, Icon, IconButton } from '@/shared/ui';
 import { useTaskAccess } from '@/features/groups/hooks/useWorkspaceRole';
 import { useT } from '@/shared/lib/i18n';
 import type { useTaskActions } from '../hooks/useTaskActions';
@@ -187,7 +187,9 @@ function TaskRowBase({
         }}
         onDragEnd={(e) => {
           setIsLocalDragging(false);
-          useTaskDragStore.getState().endDrag();
+          if (!useTaskDragStore.getState().isDropping) {
+            useTaskDragStore.getState().endDrag();
+          }
           onDragEnd?.(e);
           setTimeout(() => {
             isDraggingRef.current = false;
@@ -343,7 +345,7 @@ function TaskRowBase({
         onContextMenu={longPress.onContextMenu}
         onClick={longPress.onClick}
         className={cn(
-          'group/row flex cursor-pointer touch-pan-y select-none items-start gap-3 transition-all',
+          'group/row flex cursor-pointer touch-pan-y select-none items-center gap-3 transition-all',
           draggable && 'cursor-grab active:cursor-grabbing',
           isDragging && 'border-primary ring-primary scale-[0.98] border-dashed ring-1',
           variant === 'card'
@@ -371,7 +373,7 @@ function TaskRowBase({
         >
           <Checkbox
             shape="circle"
-            className={cn('mt-0.5 shrink-0', selectionMode && 'pointer-events-none')}
+            className={cn('shrink-0', selectionMode && 'pointer-events-none')}
             checked={done}
             disabled={!access.canChangeStatus}
             onChange={() => actions.toggleDone(task)}
@@ -391,25 +393,28 @@ function TaskRowBase({
           {context === 'inbox' && task.description ? (
             <span className="text-meta text-ink-muted mt-0.5 block">{task.description}</span>
           ) : null}
-          <span className={cn('text-meta mt-1 block', tone)}>
-            {overdue ? (
-              <span className="mr-1 inline-flex items-center gap-1">
-                <Icon name="warning" size="sm" className="size-3.5" />
-                {t('overdue', 'Overdue')} ·
-              </span>
-            ) : null}
-            {context === 'inbox' ? (
-              <>
-                <span className="hidden md:inline">{meta}</span>
-                <span className="md:hidden">
-                  {timeAgo(task.createdAt, undefined, language)} ·{' '}
-                  {task.project ? task.project.name : language === 'fa' ? 'دسته‌بندی‌نشده' : 'Unsorted'}
+          {meta || overdue ? (
+            <span className={cn('text-meta mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5', tone)}>
+              {overdue ? (
+                <span className="inline-flex items-center gap-1">
+                  <Icon name="warning" size="sm" className="size-3.5" />
+                  {t('overdue', 'Overdue')}
+                  {meta ? ' ·' : ''}
                 </span>
-              </>
-            ) : (
-              meta
-            )}
-          </span>
+              ) : null}
+              {context === 'inbox' ? (
+                <>
+                  <span className="hidden md:inline">{meta}</span>
+                  <span className="md:hidden">
+                    {timeAgo(task.createdAt, undefined, language)} ·{' '}
+                    {task.project ? task.project.name : language === 'fa' ? 'دسته‌بندی‌نشده' : 'Unsorted'}
+                  </span>
+                </>
+              ) : (
+                <span>{meta}</span>
+              )}
+            </span>
+          ) : null}
         </div>
 
         <div
@@ -418,27 +423,27 @@ function TaskRowBase({
           onClick={(e) => e.stopPropagation()}
         >
           {variant === 'card' ? (
-            done ? (
-              <Button
-                variant="ghost"
-                className="h-8 px-2 max-md:hidden"
-                onClick={() => actions.toggleDone(task)}
+            <div className="text-caption w-24 shrink-0 text-right rtl:text-left leading-5 max-md:hidden">
+              <p
+                className={
+                  done
+                    ? 'text-link'
+                    : task.status === 'IN_PROGRESS'
+                      ? 'text-lavender'
+                      : 'text-ink-muted'
+                }
               >
-                {t('restore', 'Restore')}
-              </Button>
-            ) : (
-              <div className="text-caption w-24 shrink-0 text-right rtl:text-left leading-5 max-md:hidden">
-                <p className={task.status === 'IN_PROGRESS' ? 'text-lavender' : 'text-ink-muted'}>
-                  {getStatusLabel(task.status, language)}
-                </p>
+                {getStatusLabel(task.status, language)}
+              </p>
+              {!done ? (
                 <p className={PRIORITY_COLOR[task.priority]}>{getPriorityLabel(task.priority, language)}</p>
-              </div>
-            )
+              ) : null}
+            </div>
           ) : !done ? (
             <Icon
               name="flag"
               size="sm"
-              className={cn(PRIORITY_COLOR[task.priority], 'mt-1 shrink-0 max-md:hidden')}
+              className={cn(PRIORITY_COLOR[task.priority], 'shrink-0 max-md:hidden')}
               label={`${getPriorityLabel(task.priority, language)} ${t('priority', 'priority')}`}
             />
           ) : null}
@@ -450,7 +455,7 @@ function TaskRowBase({
                 label={`Actions for ${task.title}`}
                 variant="ghost"
                 tooltip={false}
-                className="-my-1 -mr-2 rtl:-mr-0 rtl:-ml-2 size-9"
+                className="-mr-2 rtl:-mr-0 rtl:-ml-2 size-9"
               />
             }
             items={[

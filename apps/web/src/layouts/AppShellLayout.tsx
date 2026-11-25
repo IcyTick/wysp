@@ -12,7 +12,8 @@ import { paths } from '@/app/router/paths';
 const TITLE_MAP: Record<string, string> = {
   Inbox: 'inbox',
   Today: 'today',
-  Upcoming: 'upcoming',
+  Tasks: 'tasks',
+  Upcoming: 'tasks',
   'Add task': 'addTask',
   'Edit task': 'editTask',
   Projects: 'projects',

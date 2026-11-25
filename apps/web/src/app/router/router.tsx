@@ -26,11 +26,12 @@ const workspaceRoutes: RouteObject[] = [
     ...h('Today', 'today'),
   },
   {
-    path: paths.upcoming,
+    path: paths.tasks,
     lazy: () =>
-      import('@/features/tasks/pages/UpcomingPage').then((m) => ({ Component: m.UpcomingPage })),
-    ...h('Upcoming', 'upcoming'),
+      import('@/features/tasks/pages/UpcomingPage').then((m) => ({ Component: m.TasksPage })),
+    ...h('Tasks', 'tasks'),
   },
+  { path: '/upcoming', element: <Navigate to={paths.tasks} replace /> },
   {
     path: paths.taskNew,
     lazy: () =>

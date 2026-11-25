@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Priority, TaskDto, TaskStatus } from '@wysp/shared';
 import { addDays, formatMedium, fromISO, localToday } from '@/shared/lib/dates';
@@ -16,20 +16,23 @@ export function useBatchTaskActions() {
   const { taskId: openTaskId, close: closeOpenTask } = useOpenTask();
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const invalidate = () => {
+  const invalidate = useCallback(() => {
     void qc.invalidateQueries({ queryKey: ['tasks'] });
     void qc.invalidateQueries({ queryKey: ['projects'] });
-  };
+  }, [qc]);
 
-  const showBatchError = (e: unknown, fallbackTitle: string, fallbackDesc?: string) => {
-    invalidate();
-    if (isTaskDeletedError(e) || isTaskStaleError(e)) {
-      const copy = getTaskErrorCopy(e, lang);
-      toast.show({ tone: 'error', title: copy.title, description: copy.message });
-      return;
-    }
-    toast.show({ tone: 'error', title: fallbackTitle, description: fallbackDesc });
-  };
+  const showBatchError = useCallback(
+    (e: unknown, fallbackTitle: string, fallbackDesc?: string) => {
+      invalidate();
+      if (isTaskDeletedError(e) || isTaskStaleError(e)) {
+        const copy = getTaskErrorCopy(e, lang);
+        toast.show({ tone: 'error', title: copy.title, description: copy.message });
+        return;
+      }
+      toast.show({ tone: 'error', title: fallbackTitle, description: fallbackDesc });
+    },
+    [invalidate, lang, toast],
+  );
 
   const markDone = async (tasks: TaskDto[], done = true) => {
     if (!tasks.length) return;
@@ -344,14 +347,18 @@ export function useBatchTaskActions() {
     }
   };
 
-  return {
-    markDone,
-    postpone,
-    setStatus,
-    setPriority,
-    moveToProject,
-    moveToDate,
-    deleteTasks,
-    isProcessing,
-  };
+  return useMemo(
+    () => ({
+      markDone,
+      postpone,
+      setStatus,
+      setPriority,
+      moveToProject,
+      moveToDate,
+      deleteTasks,
+      isProcessing,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isProcessing],
+  );
 }

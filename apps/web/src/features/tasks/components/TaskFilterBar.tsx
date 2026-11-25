@@ -20,6 +20,7 @@ import {
 import { useT } from '@/shared/lib/i18n';
 import { useProjects, useTags } from '../hooks/queries';
 import type { FilterState } from '../lib/filters';
+import { TASK_GROUP_BY, getGroupByLabel, type TaskGroupBy } from '../lib/grouping';
 import {
   PRIORITY_COLOR,
   getPriorityLabel,
@@ -35,8 +36,15 @@ interface Props {
   total?: number;
   searchLabel?: string;
   /** which controls this page offers */
-  show?: { status?: boolean; sort?: boolean; hideCompleted?: boolean; project?: boolean };
+  show?: {
+    status?: boolean;
+    sort?: boolean;
+    hideCompleted?: boolean;
+    project?: boolean;
+    groupBy?: boolean;
+  };
   sortKeys?: TaskSort[];
+  groupKeys?: TaskGroupBy[];
   /** compact: Search · Filter · Sort (Today, Inbox). Default: a chip per filter (Upcoming). */
   compact?: boolean;
   selectionProps?: {
@@ -62,6 +70,7 @@ export function TaskFilterBar({
   searchLabel,
   show = {},
   sortKeys = ['due', 'priority', 'title', 'created'],
+  groupKeys = [...TASK_GROUP_BY],
   compact = false,
   selectionProps,
 }: Props) {
@@ -72,6 +81,7 @@ export function TaskFilterBar({
     sort: showSort = true,
     hideCompleted: showHide = true,
     project: showProject = true,
+    groupBy: showGroupBy = false,
   } = show;
   const projectsData = useProjects('ALL').data;
   const projects = useMemo(() => projectsData ?? [], [projectsData]);
@@ -274,6 +284,21 @@ export function TaskFilterBar({
                 ]}
               />
             ) : null}
+            {showGroupBy ? (
+              <DropdownMenu
+                align="start"
+                trigger={chip(
+                  `${language === 'fa' ? 'گروه‌بندی' : 'Group'}: ${getGroupByLabel(filters.groupBy, language)}`,
+                  false,
+                )}
+                items={groupKeys.map((g) => ({
+                  key: `g-${g}`,
+                  label: getGroupByLabel(g, language),
+                  selected: filters.groupBy === g,
+                  onSelect: () => set({ groupBy: g }),
+                }))}
+              />
+            ) : null}
             {isActive ? (
               <Button
                 variant="ghost"
@@ -402,6 +427,21 @@ export function TaskFilterBar({
                 ]}
               />
             ) : null}
+            {showGroupBy ? (
+              <DropdownMenu
+                align="start"
+                trigger={chip(
+                  `${language === 'fa' ? 'گروه‌بندی' : 'Group'}: ${getGroupByLabel(filters.groupBy, language)}`,
+                  false,
+                )}
+                items={groupKeys.map((g) => ({
+                  key: `g-${g}`,
+                  label: getGroupByLabel(g, language),
+                  selected: filters.groupBy === g,
+                  onSelect: () => set({ groupBy: g }),
+                }))}
+              />
+            ) : null}
             {isActive ? (
               <Button
                 variant="ghost"
@@ -495,6 +535,19 @@ export function TaskFilterBar({
               {tags.map((t) => (
                 <option key={t.id} value={t.slug}>
                   #{t.name}
+                </option>
+              ))}
+            </Select>
+          ) : null}
+          {showGroupBy ? (
+            <Select
+              label={language === 'fa' ? 'گروه‌بندی بر اساس' : 'Group by'}
+              value={filters.groupBy}
+              onChange={(e) => set({ groupBy: e.target.value as TaskGroupBy })}
+            >
+              {groupKeys.map((g) => (
+                <option key={g} value={g}>
+                  {getGroupByLabel(g, language)}
                 </option>
               ))}
             </Select>

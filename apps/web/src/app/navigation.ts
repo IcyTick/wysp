@@ -12,7 +12,7 @@ export interface NavItem {
 export const sidebarNav: NavItem[] = [
   { key: 'inbox', label: 'Inbox', to: paths.inbox, icon: 'inbox' },
   { key: 'today', label: 'Today', to: paths.today, icon: 'today' },
-  { key: 'upcoming', label: 'Upcoming', to: paths.upcoming, icon: 'upcoming' },
+  { key: 'tasks', label: 'Tasks', to: paths.tasks, icon: 'tasks' },
   { key: 'projects', label: 'Projects', to: paths.projects, icon: 'projects' },
   { key: 'groups', label: 'Groups', to: paths.groups, icon: 'groups' },
   { key: 'completed', label: 'Completed', to: paths.completed, icon: 'completed' },
@@ -22,11 +22,11 @@ export const sidebarNav: NavItem[] = [
 
 const byKey = Object.fromEntries(sidebarNav.map((i) => [i.key, i]));
 
-/** Mobile bottom navigation: Today · Inbox · Upcoming · More. */
+/** Mobile bottom navigation: Today · Inbox · Tasks · More. */
 export const mobileTabs: NavItem[] = [
   byKey.today!,
   byKey.inbox!,
-  byKey.upcoming!,
+  byKey.tasks!,
   { key: 'more', label: 'More', to: paths.more, icon: 'projects' },
 ];
 
