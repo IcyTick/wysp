@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { TASK_STATUS, type TaskStatus } from '@wysp/shared';
 import { cn } from '@/shared/lib/cn';
-import { formatMedium } from '@/shared/lib/dates';
+import { formatMedium, toPersianDigits } from '@/shared/lib/dates';
 import { Button, Card, ErrorState, IconButton, SegmentedControl, Skeleton } from '@/shared/ui';
 import { useT } from '@/shared/lib/i18n';
 import { subscribeLocalTaskUpdates, useTask } from '../hooks/queries';
@@ -140,7 +140,7 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
           label={t('closeDetails', 'Close details')}
           variant="ghost"
           tooltip={false}
-          className="-mr-2 size-9 max-xl:hidden"
+          className="-mr-2 rtl:-mr-0 rtl:-ml-2 size-9 max-xl:hidden"
           onClick={onClose}
         />
       </div>
@@ -154,12 +154,12 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
       <dl className="text-body divide-line border-line divide-y border-y">
         {task.startDate ? (
           <Row label={t('start', 'Start')}>
-            {`${formatMedium(task.startDate, language)}${task.startTime ? ` · ${task.startTime}` : ''}`}
+            {`${formatMedium(task.startDate, language)}${task.startTime ? ` · ${language === 'fa' ? toPersianDigits(task.startTime) : task.startTime}` : ''}`}
           </Row>
         ) : null}
         <Row label={language === 'fa' ? 'پایان' : 'End'}>
           {task.dueDate ? (
-            `${formatMedium(task.dueDate, language)}${task.dueTime ? ` · ${task.dueTime}` : ''}`
+            `${formatMedium(task.dueDate, language)}${task.dueTime ? ` · ${language === 'fa' ? toPersianDigits(task.dueTime) : task.dueTime}` : ''}`
           ) : (
             <span className="text-ink-muted">{t('noDate', 'No date')}</span>
           )}

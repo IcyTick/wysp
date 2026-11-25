@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import type { TaskDto } from '@wysp/shared';
 import { PageContainer, PageHeader, SplitLayout } from '@/layouts';
 import { Button, EmptyState, ErrorState, ListSkeleton } from '@/shared/ui';
 import { useT } from '@/shared/lib/i18n';
@@ -29,7 +30,7 @@ export function TodayPage() {
   const failed = overdue.isError || dueToday.isError || completedPool.isError;
 
   const allTasks = useMemo(() => {
-    const map = new Map<string, (typeof overdue.items)[number]>();
+    const map = new Map<string, TaskDto>();
     for (const item of overdue.items) map.set(item.id, item);
     for (const item of dueToday.items) map.set(item.id, item);
     for (const item of completedPool.items) {
@@ -53,7 +54,7 @@ export function TodayPage() {
   );
   const addTask = () => nav(`/tasks/new?due=${today}&from=${currentFrom}`);
 
-  const row = (t: (typeof overdue.items)[number]) => (
+  const row = (t: TaskDto) => (
     <TaskRow
       key={t.id}
       task={t}

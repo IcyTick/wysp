@@ -251,7 +251,15 @@ function TaskRowBase({
         >
           {variant === 'card' ? (
             <div className="text-caption w-24 shrink-0 text-right rtl:text-left leading-5 max-md:hidden">
-              <p className={task.status === 'IN_PROGRESS' ? 'text-lavender' : 'text-ink-muted'}>
+              <p
+                className={
+                  done
+                    ? 'text-link'
+                    : task.status === 'IN_PROGRESS'
+                      ? 'text-lavender'
+                      : 'text-ink-muted'
+                }
+              >
                 {getStatusLabel(task.status, language)}
               </p>
             </div>

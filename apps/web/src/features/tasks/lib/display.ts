@@ -90,21 +90,28 @@ export function taskDateText(
   return null;
 }
 
+export function formatTimestampTime(isoTimestamp?: string | null, lang = 'en'): string | null {
+  if (!isoTimestamp) return null;
+  const d = new Date(isoTimestamp);
+  if (Number.isNaN(d.getTime())) return null;
+  const hours = String(d.getHours()).padStart(2, '0');
+  const mins = String(d.getMinutes()).padStart(2, '0');
+  const raw = `${hours}:${mins}`;
+  return lang === 'fa' ? toPersianDigits(raw) : raw;
+}
+
 export type RowContext = 'today' | 'upcoming' | 'inbox' | 'group';
 
-/** The grey/colour line under a task title: start-end date-time and status only for v0.2. */
-export function metaParts(t: TaskDto, ctx: RowContext, _today: string, lang = 'en'): string[] {
+/** The grey/colour line under a task title: start-end date-time and completion stats for v0.2. */
+export function metaParts(t: TaskDto, _ctx: RowContext, _today: string, lang = 'en'): string[] {
   const isFa = lang === 'fa';
-  const statusStr = getStatusLabel(t.status, lang);
 
-  if (ctx === 'upcoming') {
-    return [taskDateText(t, lang), statusStr].filter(Boolean) as string[];
-  }
   if (t.status === 'DONE') {
     const completedPrefix = isFa ? 'تکمیل‌شده' : 'Completed';
-    return [
-      `${completedPrefix} ${t.completedAt ? formatShort(t.completedAt.slice(0, 10), lang) : ''}`.trim(),
-    ].filter(Boolean) as string[];
+    const ts = t.completedAt ?? t.updatedAt;
+    const datePart = t.completedAt ? formatShort(t.completedAt.slice(0, 10), lang) : '';
+    const timePart = formatTimestampTime(ts, lang);
+    return [`${completedPrefix} ${datePart}`.trim(), timePart].filter(Boolean) as string[];
   }
   if (isOverdue(t, _today)) {
     const duePrefix = isFa ? 'پایان' : 'End';

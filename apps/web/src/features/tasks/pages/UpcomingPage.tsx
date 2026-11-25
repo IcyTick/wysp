@@ -44,7 +44,7 @@ export function TasksPage() {
       task={task}
       today={today}
       context="upcoming"
-      variant="plain"
+      variant="card"
       selected={task.id === taskId}
       onOpen={open}
       actions={actions}
@@ -113,7 +113,7 @@ export function TasksPage() {
                     g.date ? (
                       <>
                         <span className="max-md:hidden">{g.label}</span>
-                        <span className="text-link md:hidden">
+                        <span className="md:hidden">
                           {relativeDay(g.date, today, language)
                             ? `${relativeDay(g.date, today, language)} · `
                             : ''}
