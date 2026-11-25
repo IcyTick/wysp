@@ -57,6 +57,7 @@ import {
 export const icons = {
   inbox: Inbox,
   today: Sun,
+  tasks: ListChecks,
   upcoming: Calendar,
   calendar: Calendar,
   clock: Clock,

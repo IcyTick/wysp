@@ -2,8 +2,6 @@
  * Single source of truth for URLs. See docs/routes.md for the rationale and screen mapping.
  * Overlay/panel state that is NOT a page lives in search params, not in the path:
  *   ?task=:id          task details panel (desktop) / sheet (mobile) on any task list page
- *   ?view=list|calendar&date=YYYY-MM-DD   Upcoming
- *   ?q=                Search
  */
 export const paths = {
   // Entry & authentication (AuthLayout)
@@ -17,7 +15,8 @@ export const paths = {
   root: '/',
   inbox: '/inbox',
   today: '/today',
-  upcoming: '/upcoming',
+  tasks: '/tasks',
+  upcoming: '/tasks',
   completed: '/completed',
   search: '/search',
   more: '/more',

@@ -1,9 +1,10 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { formatEyebrowDate } from '@/shared/lib/date';
 import { formatMid, formatShort, relativeDay, toPersianDigits } from '@/shared/lib/dates';
+import { cn } from '@/shared/lib/cn';
 import {
-  Button,
   Card,
+  Checkbox,
   DropdownMenu,
   EmptyState,
   ErrorState,
@@ -18,6 +19,14 @@ import { TaskDetailPanel } from '@/features/tasks/components/TaskDetailPanel';
 import { useTaskList } from '@/features/tasks/hooks/queries';
 import { useOpenTask, useToday } from '@/features/tasks/hooks/useOpenTask';
 import { useTaskActions } from '@/features/tasks/hooks/useTaskActions';
+import {
+  createTaskDragGhost,
+  createTouchDragPill,
+  emitTaskDragCancel,
+  emitTaskDragDrop,
+  emitTaskDragMove,
+  useTaskDragStore,
+} from '@/features/tasks/lib/taskDrag';
 import type { TaskDto } from '@wysp/shared';
 
 function getCompletedDateKey(task: TaskDto): string {
@@ -29,12 +38,13 @@ function getCompletedDateKey(task: TaskDto): string {
   return `${y}-${m}-${day}`;
 }
 
-function getCompletedTime(task: TaskDto): string {
+function getCompletedTime(task: TaskDto, lang: string): string {
   const ts = task.completedAt ?? task.updatedAt;
   const d = new Date(ts);
   const hours = String(d.getHours()).padStart(2, '0');
   const mins = String(d.getMinutes()).padStart(2, '0');
-  return `${hours}:${mins}`;
+  const raw = `${hours}:${mins}`;
+  return lang === 'fa' ? toPersianDigits(raw) : raw;
 }
 
 const CompletedTaskRow = memo(function CompletedTaskRow({
@@ -53,12 +63,139 @@ const CompletedTaskRow = memo(function CompletedTaskRow({
   onDelete: (task: TaskDto) => void;
 }) {
   const { t, lang } = useT();
-  const timeStr = getCompletedTime(task);
+  const timeStr = getCompletedTime(task, lang);
+
+  const rowRef = useRef<HTMLLIElement>(null);
+  const startDrag = useTaskDragStore((s) => s.startDrag);
+  const endDrag = useTaskDragStore((s) => s.endDrag);
+
+  const [touchDragging, setTouchDragging] = useState(false);
+  const touchStateRef = useRef<{
+    timer: ReturnType<typeof setTimeout> | null;
+    startX: number;
+    startY: number;
+    active: boolean;
+    pill: HTMLElement | null;
+  }>({
+    timer: null,
+    startX: 0,
+    startY: 0,
+    active: false,
+    pill: null,
+  });
+
+  const cleanupTouchDrag = () => {
+    const ts = touchStateRef.current;
+    if (ts.timer) {
+      clearTimeout(ts.timer);
+      ts.timer = null;
+    }
+    if (ts.pill) {
+      ts.pill.remove();
+      ts.pill = null;
+    }
+    ts.active = false;
+    setTouchDragging(false);
+  };
+
+  useEffect(() => {
+    const el = rowRef.current;
+    if (!el) return;
+
+    const handleTouchMoveNative = (e: TouchEvent) => {
+      const ts = touchStateRef.current;
+      const touch = e.touches[0];
+      if (!touch) return;
+
+      if (!ts.active) {
+        const dx = touch.clientX - ts.startX;
+        const dy = touch.clientY - ts.startY;
+        if (Math.hypot(dx, dy) > 8 && ts.timer) {
+          clearTimeout(ts.timer);
+          ts.timer = null;
+        }
+        return;
+      }
+
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+      if (ts.pill) {
+        ts.pill.style.transform = `translate3d(${touch.clientX}px, ${touch.clientY}px, 0) translate(-50%, -120%)`;
+      }
+      emitTaskDragMove(touch.clientX, touch.clientY);
+    };
+
+    el.addEventListener('touchmove', handleTouchMoveNative, { passive: false });
+    return () => {
+      el.removeEventListener('touchmove', handleTouchMoveNative);
+    };
+  }, []);
+
+  useEffect(() => cleanupTouchDrag, []);
 
   return (
     <li
+      ref={rowRef}
       role="button"
       tabIndex={0}
+      draggable
+      onDragStart={(e) => {
+        startDrag(task);
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', task.id);
+        const ghost = createTaskDragGhost(task.title);
+        e.dataTransfer.setDragImage(ghost, 24, 16);
+        setTimeout(() => ghost.remove(), 0);
+      }}
+      onDragEnd={() => {
+        if (!useTaskDragStore.getState().isDropping) {
+          endDrag();
+        }
+      }}
+      onTouchStart={(e) => {
+        const touch = e.touches[0];
+        if (!touch) return;
+        const ts = touchStateRef.current;
+        ts.startX = touch.clientX;
+        ts.startY = touch.clientY;
+        ts.active = false;
+        ts.timer = setTimeout(() => {
+          ts.active = true;
+          setTouchDragging(true);
+          if (navigator.vibrate) navigator.vibrate(25);
+          startDrag(task);
+          const pill = createTouchDragPill(task.title);
+          pill.style.transform = `translate3d(${touch.clientX}px, ${touch.clientY}px, 0) translate(-50%, -120%)`;
+          ts.pill = pill;
+          emitTaskDragMove(touch.clientX, touch.clientY);
+        }, 180);
+      }}
+      onTouchEnd={(e) => {
+        const ts = touchStateRef.current;
+        if (!ts.active) {
+          if (ts.timer) {
+            clearTimeout(ts.timer);
+            ts.timer = null;
+          }
+          return;
+        }
+        const touch = e.changedTouches[0];
+        if (touch) {
+          emitTaskDragDrop(touch.clientX, touch.clientY);
+        } else {
+          emitTaskDragCancel();
+          endDrag();
+        }
+        cleanupTouchDrag();
+      }}
+      onTouchCancel={() => {
+        if (touchStateRef.current.active) {
+          emitTaskDragCancel();
+          endDrag();
+        }
+        cleanupTouchDrag();
+      }}
       onClick={() => onOpen(task)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -66,41 +203,46 @@ const CompletedTaskRow = memo(function CompletedTaskRow({
           onOpen(task);
         }
       }}
-      className={`hover:bg-surface flex cursor-pointer select-none items-center justify-between gap-3 px-4 py-3.5 transition-colors md:px-5 ${
-        isSelected ? 'bg-nav-active/20 ring-link ring-1' : ''
-      }`}
+      className={cn(
+        'hover:bg-surface flex cursor-pointer select-none items-center justify-between gap-3 px-4 py-3.5 transition-colors md:px-5',
+        isSelected && 'bg-nav-active/20 ring-link ring-1',
+        touchDragging && 'scale-[0.98] opacity-50',
+      )}
     >
-      <div className="flex min-w-0 flex-1 items-start gap-3">
-        <div className="text-link mt-0.5 shrink-0">
-          <Icon name="completed" size="md" />
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div
+          className="shrink-0"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Checkbox
+            shape="circle"
+            className="shrink-0"
+            checked={true}
+            onChange={() => onToggleDone(task)}
+            aria-label={
+              lang === 'fa' ? `علامت «${task.title}» به عنوان انجام‌نشده` : `Mark “${task.title}” as not done`
+            }
+          />
         </div>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 text-left rtl:text-right">
           <p className="text-body text-ink-muted truncate font-medium line-through">{task.title}</p>
           {task.description ? (
             <p className="text-caption text-ink-muted mt-0.5 truncate">{task.description}</p>
           ) : null}
-          <p className="text-caption text-ink-subtle mt-0.5 flex flex-wrap items-center gap-2">
+          <p className="text-caption text-ink-subtle mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span>{timeStr}</span>
-            <span>·</span>
+            <span aria-hidden="true">·</span>
             <span className="text-link">{t('tasks.filterCompleted')}</span>
           </p>
         </div>
       </div>
 
       <div
-        className="flex shrink-0 items-center gap-2"
+        className="flex shrink-0 items-center"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
       >
-        <Button
-          variant="secondary"
-          className="text-caption h-8 px-2.5"
-          onClick={() => onToggleDone(task)}
-          data-testid={`restore-task-${task.id}`}
-        >
-          {t('tasks.restore')}
-        </Button>
-
         <DropdownMenu
           align="end"
           trigger={
@@ -212,7 +354,13 @@ export function CompletedPage() {
           panelTitle={t('tasks.details')}
           panel={taskId ? <TaskDetailPanel taskId={taskId} onClose={close} /> : null}
         >
-          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[1fr_320px]">
+          <div
+            className={
+              taskId
+                ? 'grid grid-cols-1 items-start gap-8'
+                : 'grid grid-cols-1 items-start gap-8 lg:grid-cols-[1fr_320px]'
+            }
+          >
             {/* Main completed list */}
             <div className="flex min-w-0 flex-col gap-6">
               {isPending ? (
@@ -275,19 +423,21 @@ export function CompletedPage() {
               )}
             </div>
 
-            {/* Desktop right aside */}
-            <div className="sticky top-20 hidden lg:block">
-              <Card padding="lg" className="flex flex-col gap-3">
-                <h2 className="text-heading text-ink font-medium">
-                  {lang === 'fa' ? 'بازگردانی وظیفه' : 'Restore a task'}
-                </h2>
-                <p className="text-body text-ink-muted leading-relaxed">
-                  {lang === 'fa'
-                    ? 'وظایف تکمیل‌شده اینجا می‌مانند. از دکمه بازگردانی روی هر ردیف برای بازگشت آن به حالت در انتظار استفاده کنید.'
-                    : 'Completed tasks stay here. Use Restore on any row to move it back to To Do.'}
-                </p>
-              </Card>
-            </div>
+            {/* Desktop right aside (hidden when detail panel is open) */}
+            {!taskId && (
+              <div className="sticky top-20 hidden lg:block">
+                <Card padding="lg" className="flex flex-col gap-3">
+                  <h2 className="text-heading text-ink font-medium">
+                    {lang === 'fa' ? 'بازگردانی وظیفه' : 'Restore a task'}
+                  </h2>
+                  <p className="text-body text-ink-muted leading-relaxed">
+                    {lang === 'fa'
+                      ? 'وظایف تکمیل‌شده اینجا می‌مانند. برای بازگردانی هر وظیفه به حالت در انتظار، دایره تکمیل کنار آن را بزنید.'
+                      : 'Completed tasks stay here. Click the filled circle next to any task to move it back to To Do.'}
+                  </p>
+                </Card>
+              </div>
+            )}
           </div>
         </SplitLayout>
       </div>

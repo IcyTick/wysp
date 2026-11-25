@@ -5,11 +5,13 @@ import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { MobileHeader } from './MobileHeader';
 import { BottomNav } from './BottomNav';
+import { TaskDragTrashZone } from '@/features/tasks/components/TaskDragTrashZone';
 import { useRouteHandle } from '@/app/router/handle';
 
 const TITLE_MAP: Record<string, string> = {
   Today: 'today',
-  Upcoming: 'upcoming',
+  Tasks: 'tasks',
+  Upcoming: 'tasks',
   'Add task': 'addTask',
   'Edit task': 'editTask',
   Completed: 'completed',
@@ -66,6 +68,7 @@ export function AppShellLayout() {
         </main>
       </div>
       {!handle?.immersive && <BottomNav />}
+      <TaskDragTrashZone />
     </div>
   );
 }

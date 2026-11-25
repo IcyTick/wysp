@@ -8,15 +8,15 @@ export interface NavItem {
   icon: IconName;
 }
 
-/** Desktop/tablet sidebar for v0.2: Today, Upcoming, Completed, Settings. */
+/** Desktop/tablet sidebar for v0.2: Today, Tasks, Completed, Settings. */
 export const sidebarNav: NavItem[] = [
   { key: 'today', label: 'Today', to: paths.today, icon: 'today' },
-  { key: 'upcoming', label: 'Upcoming', to: paths.upcoming, icon: 'upcoming' },
+  { key: 'tasks', label: 'Tasks', to: paths.tasks, icon: 'tasks' },
   { key: 'completed', label: 'Completed', to: paths.completed, icon: 'completed' },
   { key: 'settings', label: 'Settings', to: paths.settings, icon: 'settings' },
 ];
 
-/** Mobile bottom navigation for v0.2: Today · Upcoming · Completed · Settings. */
+/** Mobile bottom navigation for v0.2: Today · Tasks · Completed · Settings. */
 export const mobileTabs: NavItem[] = sidebarNav;
 
 /** No extra hub pages in v0.2. */

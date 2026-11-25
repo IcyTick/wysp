@@ -14,6 +14,7 @@ import { getTaskErrorCopy, isTaskDeletedError, isTaskStaleError } from '../lib/t
 const safeFrom = (from: string | null) =>
   from &&
   (from.startsWith('/today') ||
+    (from.startsWith('/tasks') && !from.startsWith('/tasks/new') && !from.includes('/edit')) ||
     from.startsWith('/upcoming') ||
     from.startsWith('/completed') ||
     from.startsWith('/settings'))
@@ -21,7 +22,8 @@ const safeFrom = (from: string | null) =>
     : '/today';
 
 const getBackLabel = (from: string, lang: string) => {
-  if (from.startsWith('/upcoming')) return lang === 'fa' ? 'آینده' : 'Upcoming';
+  if (from.startsWith('/tasks') || from.startsWith('/upcoming'))
+    return lang === 'fa' ? 'وظایف' : 'Tasks';
   if (from.startsWith('/completed')) return lang === 'fa' ? 'تکمیل‌شده' : 'Completed';
   if (from.startsWith('/settings')) return lang === 'fa' ? 'تنظیمات' : 'Settings';
   return lang === 'fa' ? 'امروز' : 'Today';

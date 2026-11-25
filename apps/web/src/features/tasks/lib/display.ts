@@ -1,6 +1,6 @@
 import { PRIORITY_LABEL, TASK_STATUS_LABEL, type Priority, type TaskDto, type TaskStatus } from '@wysp/shared';
-import { formatMedium, formatShort, toPersianDigits } from '@/shared/lib/dates';
-import { projectTone } from '../../projects/lib/colors';
+import { formatMedium, formatShort, toPersianDigits } from '../../../shared/lib/dates.ts';
+import { projectTone } from '../../projects/lib/colors.ts';
 
 export { PRIORITY_LABEL, TASK_STATUS_LABEL, projectTone };
 
