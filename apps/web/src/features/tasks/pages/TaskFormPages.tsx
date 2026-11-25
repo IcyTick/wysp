@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { TaskDto } from '@wysp/shared';
 import { PageContainer, PageHeader } from '@/layouts';
 import { ApiError } from '@/shared/api/client';
-import { formatShort } from '@/shared/lib/dates';
+import { formatShort, toPersianDigits } from '@/shared/lib/dates';
 import { useT } from '@/shared/lib/i18n';
 import { Button, ErrorState, Icon, Skeleton, useToast } from '@/shared/ui';
 import { useUser } from '@/features/auth/api/session';
@@ -142,9 +142,12 @@ export function AddTaskPage() {
                 toast.show({
                   title:
                     lang === 'fa'
-                      ? `${created.length} وظیفه تکرارشونده ایجاد شد`
+                      ? `${toPersianDigits(created.length)} وظیفه تکرارشونده ایجاد شد`
                       : `${created.length} repeating tasks created`,
-                  description: `${created[0]?.title} through ${created[created.length - 1]?.title}`,
+                  description:
+                    lang === 'fa'
+                      ? `از «${created[0]?.title}» تا «${created[created.length - 1]?.title}»`
+                      : `${created[0]?.title} through ${created[created.length - 1]?.title}`,
                   action: {
                     label: lang === 'fa' ? 'واگرد همه' : 'Undo all',
                     onClick: () => {

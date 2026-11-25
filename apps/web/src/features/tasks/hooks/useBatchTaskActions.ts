@@ -1,12 +1,13 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Priority, TaskDto, TaskStatus } from '@wysp/shared';
-import { addDays, formatMedium, fromISO, localToday } from '@/shared/lib/dates';
+import { addDays, formatMedium, fromISO, localToday, toPersianDigits } from '@/shared/lib/dates';
 import { useT } from '@/shared/lib/i18n';
 import { useToast } from '@/shared/ui';
 import { tasksApi } from '../api/tasks.api';
-import { PRIORITY_LABEL, TASK_STATUS_LABEL } from '../lib/display';
+import { getPriorityLabel, getStatusLabel } from '../lib/display';
 import { getTaskErrorCopy, isTaskDeletedError, isTaskStaleError } from '../lib/task-errors';
+import { removeTaskFromCaches } from './queries';
 import { useOpenTask } from './useOpenTask';
 
 export function useBatchTaskActions() {
@@ -16,23 +17,25 @@ export function useBatchTaskActions() {
   const { taskId: openTaskId, close: closeOpenTask } = useOpenTask();
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const invalidate = useCallback(() => {
+  const isFa = lang === 'fa';
+  const undoLabel = isFa ? 'واگرد' : 'Undo';
+  const countText = (n: number) =>
+    isFa ? `${toPersianDigits(n)} وظیفه` : `${n} ${n === 1 ? 'task' : 'tasks'}`;
+
+  const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ['tasks'] });
     void qc.invalidateQueries({ queryKey: ['projects'] });
-  }, [qc]);
+  };
 
-  const showBatchError = useCallback(
-    (e: unknown, fallbackTitle: string, fallbackDesc?: string) => {
-      invalidate();
-      if (isTaskDeletedError(e) || isTaskStaleError(e)) {
-        const copy = getTaskErrorCopy(e, lang);
-        toast.show({ tone: 'error', title: copy.title, description: copy.message });
-        return;
-      }
-      toast.show({ tone: 'error', title: fallbackTitle, description: fallbackDesc });
-    },
-    [invalidate, lang, toast],
-  );
+  const showBatchError = (e: unknown, fallbackTitle: string, fallbackDesc?: string) => {
+    invalidate();
+    if (isTaskDeletedError(e) || isTaskStaleError(e)) {
+      const copy = getTaskErrorCopy(e, lang);
+      toast.show({ tone: 'error', title: copy.title, description: copy.message });
+      return;
+    }
+    toast.show({ tone: 'error', title: fallbackTitle, description: fallbackDesc });
+  };
 
   const markDone = async (tasks: TaskDto[], done = true) => {
     if (!tasks.length) return;
@@ -48,11 +51,21 @@ export function useBatchTaskActions() {
       invalidate();
       toast.show({
         title: done
-          ? `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} marked as done`
-          : `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} marked as not done`,
-        description: done ? 'Progress saved.' : 'Moved back to To Do.',
+          ? isFa
+            ? `${countText(tasks.length)} تکمیل شد`
+            : `${countText(tasks.length)} marked as done`
+          : isFa
+            ? `${countText(tasks.length)} به حالت در انتظار بازگشت`
+            : `${countText(tasks.length)} marked as not done`,
+        description: done
+          ? isFa
+            ? 'پیشرفت شما ذخیره شد.'
+            : 'Progress saved.'
+          : isFa
+            ? 'به لیست در انتظار منتقل شد.'
+            : 'Moved back to To Do.',
         action: {
-          label: 'Undo',
+          label: undoLabel,
           onClick: async () => {
             try {
               await Promise.all(
@@ -64,13 +77,20 @@ export function useBatchTaskActions() {
               );
               invalidate();
             } catch (err) {
-              showBatchError(err, 'Couldn’t undo batch update');
+              showBatchError(
+                err,
+                isFa ? 'بازگردانی تغییرات گروهی ناموفق بود' : 'Couldn’t undo batch update',
+              );
             }
           },
         },
       });
     } catch (e) {
-      showBatchError(e, 'Batch update failed', 'Could not update all selected tasks.');
+      showBatchError(
+        e,
+        isFa ? 'به‌روزرسانی گروهی ناموفق بود' : 'Batch update failed',
+        isFa ? 'به‌روزرسانی همه وظایف انتخاب‌شده انجام نشد.' : 'Could not update all selected tasks.',
+      );
     } finally {
       setIsProcessing(false);
     }
@@ -100,12 +120,26 @@ export function useBatchTaskActions() {
         }),
       );
       invalidate();
-      const label = days === 1 ? '1 day' : days === 7 ? '1 week' : `${days} days`;
+      const label = isFa
+        ? days === 1
+          ? '۱ روز'
+          : days === 7
+            ? '۱ هفته'
+            : `${toPersianDigits(days)} روز`
+        : days === 1
+          ? '1 day'
+          : days === 7
+            ? '1 week'
+            : `${days} days`;
       toast.show({
-        title: `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} postponed by ${label}`,
-        description: `Due dates moved forward by ${label}.`,
+        title: isFa
+          ? `${countText(tasks.length)} به اندازه ${label} به تعویق افتاد`
+          : `${countText(tasks.length)} postponed by ${label}`,
+        description: isFa
+          ? `تاریخ سررسید ${label} جابه‌جا شد.`
+          : `Due dates moved forward by ${label}.`,
         action: {
-          label: 'Undo',
+          label: undoLabel,
           onClick: async () => {
             try {
               await Promise.all(
@@ -119,13 +153,20 @@ export function useBatchTaskActions() {
               );
               invalidate();
             } catch (err) {
-              showBatchError(err, 'Couldn’t undo postpone');
+              showBatchError(
+                err,
+                isFa ? 'بازگردانی تعویق ناموفق بود' : 'Couldn’t undo postpone',
+              );
             }
           },
         },
       });
     } catch (e) {
-      showBatchError(e, 'Postpone failed', 'Could not postpone selected tasks.');
+      showBatchError(
+        e,
+        isFa ? 'به تعویق انداختن ناموفق بود' : 'Postpone failed',
+        isFa ? 'جابه‌جایی تاریخ وظایف انتخاب‌شده انجام نشد.' : 'Could not postpone selected tasks.',
+      );
     } finally {
       setIsProcessing(false);
     }
@@ -140,11 +181,14 @@ export function useBatchTaskActions() {
         tasks.map((t) => tasksApi.update(t.id, { status, expectedUpdatedAt: t.updatedAt })),
       );
       invalidate();
+      const statusLabel = getStatusLabel(status, lang);
       toast.show({
-        title: `Status set to ${TASK_STATUS_LABEL[status]}`,
-        description: `Updated ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}.`,
+        title: isFa ? `وضعیت به «${statusLabel}» تغییر یافت` : `Status set to ${statusLabel}`,
+        description: isFa
+          ? `${countText(tasks.length)} به‌روزرسانی شد.`
+          : `Updated ${countText(tasks.length)}.`,
         action: {
-          label: 'Undo',
+          label: undoLabel,
           onClick: async () => {
             try {
               await Promise.all(
@@ -157,13 +201,16 @@ export function useBatchTaskActions() {
               );
               invalidate();
             } catch (err) {
-              showBatchError(err, 'Couldn’t undo status update');
+              showBatchError(
+                err,
+                isFa ? 'بازگردانی تغییر وضعیت ناموفق بود' : 'Couldn’t undo status update',
+              );
             }
           },
         },
       });
     } catch (e) {
-      showBatchError(e, 'Status update failed');
+      showBatchError(e, isFa ? 'تغییر وضعیت ناموفق بود' : 'Status update failed');
     } finally {
       setIsProcessing(false);
     }
@@ -178,11 +225,16 @@ export function useBatchTaskActions() {
         tasks.map((t) => tasksApi.update(t.id, { priority, expectedUpdatedAt: t.updatedAt })),
       );
       invalidate();
+      const priorityLabel = getPriorityLabel(priority, lang);
       toast.show({
-        title: `Priority set to ${PRIORITY_LABEL[priority]}`,
-        description: `Updated ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}.`,
+        title: isFa
+          ? `اولویت به «${priorityLabel}» تغییر یافت`
+          : `Priority set to ${priorityLabel}`,
+        description: isFa
+          ? `${countText(tasks.length)} به‌روزرسانی شد.`
+          : `Updated ${countText(tasks.length)}.`,
         action: {
-          label: 'Undo',
+          label: undoLabel,
           onClick: async () => {
             try {
               await Promise.all(
@@ -195,13 +247,16 @@ export function useBatchTaskActions() {
               );
               invalidate();
             } catch (err) {
-              showBatchError(err, 'Couldn’t undo priority update');
+              showBatchError(
+                err,
+                isFa ? 'بازگردانی تغییر اولویت ناموفق بود' : 'Couldn’t undo priority update',
+              );
             }
           },
         },
       });
     } catch (e) {
-      showBatchError(e, 'Priority update failed');
+      showBatchError(e, isFa ? 'تغییر اولویت ناموفق بود' : 'Priority update failed');
     } finally {
       setIsProcessing(false);
     }
@@ -220,12 +275,14 @@ export function useBatchTaskActions() {
         tasks.map((t) => tasksApi.update(t.id, { projectId, expectedUpdatedAt: t.updatedAt })),
       );
       invalidate();
-      const dest = projectName || 'Inbox';
+      const dest = projectName || (isFa ? 'صندوق ورودی' : 'Inbox');
       toast.show({
-        title: `Moved to ${dest}`,
-        description: `Moved ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} to ${dest}.`,
+        title: isFa ? `به «${dest}» منتقل شد` : `Moved to ${dest}`,
+        description: isFa
+          ? `${countText(tasks.length)} به ${dest} منتقل شد.`
+          : `Moved ${countText(tasks.length)} to ${dest}.`,
         action: {
-          label: 'Undo',
+          label: undoLabel,
           onClick: async () => {
             try {
               await Promise.all(
@@ -238,13 +295,13 @@ export function useBatchTaskActions() {
               );
               invalidate();
             } catch (err) {
-              showBatchError(err, 'Couldn’t undo move');
+              showBatchError(err, isFa ? 'بازگردانی انتقال ناموفق بود' : 'Couldn’t undo move');
             }
           },
         },
       });
     } catch (e) {
-      showBatchError(e, 'Move failed');
+      showBatchError(e, isFa ? 'انتقال ناموفق بود' : 'Move failed');
     } finally {
       setIsProcessing(false);
     }
@@ -256,7 +313,7 @@ export function useBatchTaskActions() {
     try {
       const ids = tasks.map((t) => t.id);
       await Promise.all(tasks.map((t) => tasksApi.remove(t.id, t.updatedAt)));
-      ids.forEach((id) => qc.removeQueries({ queryKey: ['tasks', 'detail', id] }));
+      ids.forEach((id) => removeTaskFromCaches(qc, id));
       invalidate();
       const curParam = new URLSearchParams(window.location.search).get('task');
       if ((openTaskId && ids.includes(openTaskId)) || (curParam && ids.includes(curParam))) {
@@ -264,22 +321,25 @@ export function useBatchTaskActions() {
       }
       after?.();
       toast.show({
-        title: `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} deleted`,
-        description: 'Tasks moved to trash.',
+        title: isFa ? `${countText(tasks.length)} حذف شد` : `${countText(tasks.length)} deleted`,
+        description: isFa ? 'وظایف حذف شدند.' : 'Tasks removed.',
         action: {
-          label: 'Undo',
+          label: undoLabel,
           onClick: async () => {
             try {
               await Promise.all(ids.map((id) => tasksApi.undelete(id)));
               invalidate();
             } catch (err) {
-              showBatchError(err, 'Couldn’t restore tasks');
+              showBatchError(
+                err,
+                isFa ? 'بازگردانی وظایف ناموفق بود' : 'Couldn’t restore tasks',
+              );
             }
           },
         },
       });
     } catch (e) {
-      showBatchError(e, 'Delete failed');
+      showBatchError(e, isFa ? 'حذف گروهی ناموفق بود' : 'Delete failed');
     } finally {
       setIsProcessing(false);
     }
@@ -317,11 +377,14 @@ export function useBatchTaskActions() {
         }),
       );
       invalidate();
+      const targetFormatted = formatMedium(targetDate, lang);
       toast.show({
-        title: `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} rescheduled`,
-        description: `Moved to ${formatMedium(targetDate)}.`,
+        title: isFa
+          ? `زمان ${countText(tasks.length)} تغییر یافت`
+          : `${countText(tasks.length)} rescheduled`,
+        description: isFa ? `به ${targetFormatted} منتقل شد.` : `Moved to ${targetFormatted}.`,
         action: {
-          label: 'Undo',
+          label: undoLabel,
           onClick: async () => {
             try {
               await Promise.all(
@@ -335,13 +398,20 @@ export function useBatchTaskActions() {
               );
               invalidate();
             } catch (err) {
-              showBatchError(err, 'Couldn’t undo reschedule');
+              showBatchError(
+                err,
+                isFa ? 'بازگردانی تغییر زمان ناموفق بود' : 'Couldn’t undo reschedule',
+              );
             }
           },
         },
       });
     } catch (e) {
-      showBatchError(e, 'Reschedule failed', 'Could not move selected tasks.');
+      showBatchError(
+        e,
+        isFa ? 'تغییر زمان ناموفق بود' : 'Reschedule failed',
+        isFa ? 'انتقال وظایف انتخاب‌شده انجام نشد.' : 'Could not move selected tasks.',
+      );
     } finally {
       setIsProcessing(false);
     }
@@ -359,6 +429,6 @@ export function useBatchTaskActions() {
       isProcessing,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isProcessing],
+    [isProcessing, lang],
   );
 }

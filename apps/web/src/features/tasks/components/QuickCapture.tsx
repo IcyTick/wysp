@@ -29,7 +29,7 @@ export function QuickCapture() {
           toast.show({
             title: language === 'fa' ? 'وظیفه افزوده شد' : 'Task added',
             description: `${task.title} · ${t('inbox', 'Inbox')}`,
-            action: { label: language === 'fa' ? 'لغو' : 'Undo', onClick: () => remove.mutate(task.id) },
+            action: { label: language === 'fa' ? 'واگرد' : 'Undo', onClick: () => remove.mutate(task.id) },
           });
         },
         onError: (err) =>
