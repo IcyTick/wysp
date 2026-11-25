@@ -163,6 +163,10 @@ describe('guest mode & local device storage', () => {
     });
     assert.notStrictEqual(v2.updatedAt, v1.updatedAt);
     assert.throws(
+      () => getGuestTask(created.id, v1.updatedAt),
+      (err: any) => err.status === 409 && err.code === 'STALE_TASK',
+    );
+    assert.throws(
       () =>
         updateGuestTask(created.id, {
           title: 'Stale edit',

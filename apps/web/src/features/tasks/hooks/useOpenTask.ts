@@ -1,34 +1,61 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import type { TaskDto } from '@wysp/shared';
 import { localToday } from '@/shared/lib/dates';
-import { useEffect, useState } from 'react';
+import { useT } from '@/shared/lib/i18n';
+import { useToast } from '@/shared/ui';
+import { verifyTaskAccess } from '../lib/task-access';
 
-/** The selected task lives in `?task=<id>` so details are linkable and survive refresh/back. */
+/** The selected task lives in `?task=<id>` so details are linkable; blocks opening deleted/stale versions. */
 export function useOpenTask() {
   const [sp, setSp] = useSearchParams();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { lang } = useT();
   const taskId = sp.get('task');
-  const open = useCallback(
-    (t: Pick<TaskDto, 'id'> & { updatedAt?: string }) =>
+
+  const close = useCallback(
+    () =>
       setSp(
         (p) => {
           const n = new URLSearchParams(p);
-          n.set('task', t.id);
+          n.delete('task');
           return n;
         },
-        { state: t.updatedAt ? { expectedUpdatedAt: t.updatedAt } : undefined },
+        { replace: true, state: null },
       ),
     [setSp],
   );
-  const close = useCallback(
-    () =>
-      setSp((p) => {
-        const n = new URLSearchParams(p);
-        n.delete('task');
-        return n;
-      }),
-    [setSp],
+
+  const open = useCallback(
+    async (t: Pick<TaskDto, 'id'> & { updatedAt?: string }) => {
+      const verified = await verifyTaskAccess({
+        qc,
+        taskId: t.id,
+        expectedUpdatedAt: t.updatedAt,
+        lang,
+        toast,
+        onDeleted: () => {
+          if (new URLSearchParams(window.location.search).get('task') === t.id) {
+            close();
+          }
+        },
+      });
+      if (!verified) return;
+
+      setSp(
+        (p) => {
+          const n = new URLSearchParams(p);
+          n.set('task', verified.id);
+          return n;
+        },
+        { state: { expectedUpdatedAt: verified.updatedAt } },
+      );
+    },
+    [qc, lang, toast, close, setSp],
   );
+
   return { taskId, open, close };
 }
 

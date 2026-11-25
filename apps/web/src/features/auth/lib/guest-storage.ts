@@ -581,8 +581,12 @@ export function listGuestTasks(q: TaskListQuery): Paginated<TaskDto> {
   };
 }
 
-export function getGuestTask(id: string): TaskDto {
-  const { task } = requireActiveGuestTask(id);
+export function getGuestTask(id: string, expectedUpdatedAt?: string): TaskDto {
+  const { task } = requireActiveGuestTask(id, expectedUpdatedAt, {
+    deleted: 'This task has been deleted and is no longer accessible.',
+    stale:
+      'This task has been edited to a newer version. Previous versions cannot be viewed or accessed.',
+  });
   return task;
 }
 
@@ -1171,7 +1175,7 @@ export async function handleGuestRequest<T>(
     // Single task ID
     const id = rest;
     if (method === 'GET') {
-      return getGuestTask(id) as T;
+      return getGuestTask(id, sp.get('expectedUpdatedAt') || undefined) as T;
     }
     if (method === 'PATCH') {
       return updateGuestTask(id, (json as unknown as UpdateTaskInput) || {}) as T;

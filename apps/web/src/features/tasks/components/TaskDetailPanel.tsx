@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useLocation } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { PRIORITY, TASK_STATUS, type Priority, type TaskStatus } from '@wysp/shared';
 import { cn } from '@/shared/lib/cn';
 import { formatMedium, toPersianDigits } from '@/shared/lib/dates';
@@ -11,10 +12,17 @@ import {
   IconButton,
   SegmentedControl,
   Skeleton,
+  useToast,
 } from '@/shared/ui';
 import { useTaskAccess } from '@/features/groups/hooks/useWorkspaceRole';
 import { useT } from '@/shared/lib/i18n';
-import { subscribeLocalTaskUpdates, useTask } from '../hooks/queries';
+import {
+  invalidateTaskLists,
+  removeTaskFromCaches,
+  subscribeLocalTaskUpdates,
+  taskKeys,
+  useTask,
+} from '../hooks/queries';
 import { useTaskActions } from '../hooks/useTaskActions';
 import {
   PRIORITY_COLOR,
@@ -23,66 +31,100 @@ import {
   isDone,
   projectTone,
 } from '../lib/display';
-import { getTaskErrorCopy, isTaskDeletedError } from '../lib/task-errors';
+import { getTaskErrorCopy, isTaskDeletedError, isTaskStaleError } from '../lib/task-errors';
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
 import { SubtaskList } from './SubtaskList';
 
 /** The 400px panel (≥1280) / bottom sheet (below): same component, same controls. */
 export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: () => void }) {
-  const { data: task, isPending, isError, error, refetch } = useTask(taskId);
-  const actions = useTaskActions();
   const { t, language } = useT();
   const location = useLocation();
-  const nav = useNavigate();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const actions = useTaskActions();
   const [confirm, setConfirm] = useState(false);
+
+  const stateExpectedUpdatedAt = (location.state as { expectedUpdatedAt?: string } | null)
+    ?.expectedUpdatedAt;
+  const [localUpdatedAt, setLocalUpdatedAt] = useState<string | null>(null);
   const [staleDetected, setStaleDetected] = useState(false);
   const loadedRef = useRef<{ id: string; updatedAt: string } | null>(null);
-  const localUpdatedAtRef = useRef<string | null>(null);
-  const access = useTaskAccess({ groupId: task?.groupId, assigneeId: task?.assigneeId });
+  const handledInvalidRef = useRef(false);
 
-  const expectedUpdatedAt = (location.state as { expectedUpdatedAt?: string } | null)
-    ?.expectedUpdatedAt;
+  const effectiveExpectedUpdatedAt = localUpdatedAt ?? stateExpectedUpdatedAt;
+  const { data: task, isPending, isFetching, isError, error, refetch } = useTask(
+    taskId,
+    effectiveExpectedUpdatedAt,
+  );
+  const access = useTaskAccess({ groupId: task?.groupId, assigneeId: task?.assigneeId });
 
   useEffect(() => {
     loadedRef.current = null;
-    localUpdatedAtRef.current = null;
+    handledInvalidRef.current = false;
+    setLocalUpdatedAt(null);
     setStaleDetected(false);
-  }, [taskId]);
+  }, [taskId, stateExpectedUpdatedAt]);
 
   useEffect(
     () =>
       subscribeLocalTaskUpdates((updated) => {
         if (updated.id === taskId) {
-          localUpdatedAtRef.current = updated.updatedAt;
           loadedRef.current = { id: updated.id, updatedAt: updated.updatedAt };
+          setLocalUpdatedAt(updated.updatedAt);
         }
       }),
     [taskId],
   );
 
+  const versionMismatch = Boolean(
+    task && effectiveExpectedUpdatedAt && task.updatedAt !== effectiveExpectedUpdatedAt,
+  );
+  const invalidError = isError && (isTaskDeletedError(error) || isTaskStaleError(error));
+  const isBlocked = invalidError || staleDetected || versionMismatch;
+
   useEffect(() => {
-    if (!task) return;
-    if (
-      expectedUpdatedAt &&
-      expectedUpdatedAt !== task.updatedAt &&
-      localUpdatedAtRef.current !== task.updatedAt
-    ) {
-      setStaleDetected(true);
-      return;
-    }
+    if (!task || isBlocked) return;
     if (
       loadedRef.current &&
       loadedRef.current.id === task.id &&
       loadedRef.current.updatedAt !== task.updatedAt &&
-      localUpdatedAtRef.current !== task.updatedAt
+      localUpdatedAt !== task.updatedAt
     ) {
       setStaleDetected(true);
       return;
     }
     loadedRef.current = { id: task.id, updatedAt: task.updatedAt };
-  }, [task, expectedUpdatedAt]);
+  }, [task, isBlocked, localUpdatedAt]);
 
-  if (isPending) {
+  useEffect(() => {
+    if (!isBlocked || handledInvalidRef.current) return;
+    handledInvalidRef.current = true;
+
+    if (isError && isTaskDeletedError(error)) {
+      removeTaskFromCaches(qc, taskId);
+      invalidateTaskLists(qc);
+      const copy = getTaskErrorCopy(error, language);
+      toast.show({ tone: 'error', title: copy.title, description: copy.message });
+    } else {
+      void qc.invalidateQueries({ queryKey: taskKeys.detail(taskId) });
+      invalidateTaskLists(qc);
+      const staleCopy = isError
+        ? getTaskErrorCopy(error, language)
+        : {
+            title: language === 'fa' ? 'نسخه قدیمی وظیفه' : 'Outdated task version',
+            message:
+              language === 'fa'
+                ? 'این وظیفه ویرایش شده است. امکان نمایش یا دسترسی به نسخه قبلی وجود ندارد.'
+                : 'This task was edited to a newer version. Previous versions cannot be viewed or accessed.',
+          };
+      toast.show({ tone: 'error', title: staleCopy.title, description: staleCopy.message });
+    }
+    onClose();
+  }, [isBlocked, isError, error, qc, taskId, language, toast, onClose]);
+
+  const awaitingInitialVerify = !loadedRef.current && (isPending || isFetching);
+
+  if (awaitingInitialVerify || isBlocked) {
     return (
       <Card padding="lg" aria-busy="true" data-testid="detail-loading">
         <Skeleton className="h-3 w-24" />
@@ -92,51 +134,13 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
     );
   }
   if (isError || !task) {
-    const gone = isTaskDeletedError(error);
     const copy = getTaskErrorCopy(error, language);
     return (
       <ErrorState
         title={copy.title}
         message={copy.message}
-        onRetry={gone ? undefined : () => void refetch()}
-        action={
-          gone ? (
-            <Button onClick={onClose} data-testid="close-deleted-detail">
-              {t('close', 'Close')}
-            </Button>
-          ) : undefined
-        }
-      />
-    );
-  }
-
-  if (staleDetected) {
-    return (
-      <ErrorState
-        title={language === 'fa' ? 'نسخه قدیمی وظیفه' : 'Outdated task version'}
-        message={
-          language === 'fa'
-            ? 'این وظیفه ویرایش شده است. امکان مشاهده یا انجام عملیات روی نسخه قبلی وجود ندارد.'
-            : 'This task was edited to a newer version. Previous versions cannot be viewed or modified.'
-        }
-        action={
-          <div className="flex flex-wrap justify-center gap-2">
-            <Button
-              variant="primary"
-              onClick={() => {
-                loadedRef.current = null;
-                localUpdatedAtRef.current = null;
-                setStaleDetected(false);
-                nav(location.pathname + location.search, { replace: true, state: null });
-                void refetch();
-              }}
-              data-testid="load-latest-detail"
-            >
-              {language === 'fa' ? 'بارگذاری آخرین نسخه' : 'Load latest version'}
-            </Button>
-            <Button onClick={onClose}>{t('close', 'Close')}</Button>
-          </div>
-        }
+        onRetry={() => void refetch()}
+        action={<Button onClick={onClose}>{t('close', 'Close')}</Button>}
       />
     );
   }

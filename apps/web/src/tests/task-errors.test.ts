@@ -4,8 +4,10 @@ import { ApiError } from '../shared/api/errors.ts';
 import {
   classifyTaskError,
   getTaskErrorCopy,
+  hasTaskParam,
   isTaskDeletedError,
   isTaskStaleError,
+  stripTaskFromUrl,
 } from '../features/tasks/lib/task-errors.ts';
 
 describe('task error classification and localization', () => {
@@ -40,5 +42,13 @@ describe('task error classification and localization', () => {
     const staleFa = getTaskErrorCopy(stale, 'fa');
     assert.ok(staleEn.title.toLowerCase().includes('outdated'));
     assert.ok(staleFa.title.includes('قدیمی'));
+  });
+
+  it('detects and strips task query params cleanly to prevent deleted/stale redirects', () => {
+    assert.strictEqual(hasTaskParam('/today?task=abc&view=list', 'abc'), true);
+    assert.strictEqual(hasTaskParam('/today?task=other', 'abc'), false);
+    assert.strictEqual(stripTaskFromUrl('/today?task=abc&view=list', 'abc'), '/today?view=list');
+    assert.strictEqual(stripTaskFromUrl('/today?task=abc', 'abc'), '/today');
+    assert.strictEqual(stripTaskFromUrl('/today?task=other', 'abc'), '/today?task=other');
   });
 });

@@ -56,8 +56,12 @@ export class TasksController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Task details (with subtasks, tags, project)' })
-  get(@CurrentUser() user: SessionUser, @Param('id', Id()) id: string): Promise<TaskDto> {
-    return this.tasks.get(user, id);
+  get(
+    @CurrentUser() user: SessionUser,
+    @Param('id', Id()) id: string,
+    @Query() q?: TaskVersionDto,
+  ): Promise<TaskDto> {
+    return this.tasks.get(user, id, q?.expectedUpdatedAt);
   }
 
   @Patch(':id')

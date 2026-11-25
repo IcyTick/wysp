@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { PROJECT_STATUS_FILTER, type ProjectSort, type ProjectStatusFilter } from '@wysp/shared';
 import { PageContainer, PageHeader } from '@/layouts';
 import { formatLong, toPersianDigits } from '@/shared/lib/dates';
@@ -13,9 +14,11 @@ import {
   ListSkeleton,
   SearchField,
   SegmentedControl,
+  useToast,
 } from '@/shared/ui';
 import { useOpenTask, useToday } from '@/features/tasks/hooks/useOpenTask';
 import { useTaskActions } from '@/features/tasks/hooks/useTaskActions';
+import { verifyTaskAccess } from '@/features/tasks/lib/task-access';
 import { useProjectCounts, useProjectList } from '../hooks/queries';
 import { ProjectSection } from '../components/ProjectSection';
 
@@ -24,6 +27,8 @@ export function ProjectsPage() {
   const { t, lang } = useT();
   const today = useToday();
   const nav = useNavigate();
+  const qc = useQueryClient();
+  const toast = useToast();
   const actions = useTaskActions();
   const [sp, setSp] = useSearchParams();
   const loc = useLocation();
@@ -208,7 +213,19 @@ export function ProjectsPage() {
               today={today}
               canEdit
               actions={actions}
-              onOpenTask={(id) => nav(`/projects/${p.id}?task=${id}`)}
+              onOpenTask={async (task) => {
+                const verified = await verifyTaskAccess({
+                  qc,
+                  taskId: task.id,
+                  expectedUpdatedAt: task.updatedAt,
+                  lang,
+                  toast,
+                });
+                if (!verified) return;
+                nav(`/projects/${p.id}?task=${verified.id}`, {
+                  state: { expectedUpdatedAt: verified.updatedAt },
+                });
+              }}
               onEdit={() => nav(`/projects/${p.id}/edit?from=/projects`)}
             />
           ))

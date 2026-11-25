@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
-import type { ProjectListItemDto } from '@wysp/shared';
+import type { ProjectListItemDto, TaskDto } from '@wysp/shared';
+import { toPersianDigits } from '@/shared/lib/dates';
 import { Badge, Button } from '@/shared/ui';
 import { TaskRow } from '@/features/tasks/components/TaskRow';
 import type { useTaskActions } from '@/features/tasks/hooks/useTaskActions';
@@ -23,7 +24,7 @@ export function ProjectSection({
   today: string;
   canEdit: boolean;
   actions: ReturnType<typeof useTaskActions>;
-  onOpenTask: (id: string) => void;
+  onOpenTask: (task: TaskDto) => void;
   onEdit: () => void;
 }) {
   const { lang } = useT();
@@ -61,7 +62,7 @@ export function ProjectSection({
           {project.taskCount ? (
             <p className="text-caption text-ink-subtle mt-1.5">
               {lang === 'fa'
-                ? `${project.doneCount} از ${project.taskCount} وظیفه انجام شده`
+                ? `${toPersianDigits(project.doneCount)} از ${toPersianDigits(project.taskCount)} وظیفه انجام شده`
                 : `${project.doneCount} of ${project.taskCount} tasks complete`}
             </p>
           ) : null}
@@ -80,7 +81,7 @@ export function ProjectSection({
               task={t}
               today={today}
               context="today"
-              onOpen={() => onOpenTask(t.id)}
+              onOpen={() => onOpenTask(t)}
               actions={actions}
             />
           ))}
@@ -104,7 +105,7 @@ export function ProjectSection({
           className="text-meta text-link rounded-chip mt-3 inline-block font-medium hover:underline"
         >
           {lang === 'fa'
-            ? `مشاهده همه ${project.openTaskCount} وظیفه باز`
+            ? `مشاهده همه ${toPersianDigits(project.openTaskCount)} وظیفه باز`
             : `View all ${project.openTaskCount} open tasks`}
         </Link>
       ) : null}
