@@ -25,6 +25,9 @@ import { taskInclude, toTaskDto } from './task.mapper';
 
 const UNDELETE_WINDOW_MS = 7 * 86_400_000;
 
+const nextUpdatedAt = (prev?: Date | null) =>
+  new Date(Math.max(Date.now(), (prev?.getTime() ?? 0) + 1));
+
 const fieldError = (field: string, message: string) =>
   new ApiException(
     HttpStatus.BAD_REQUEST,
@@ -71,8 +74,7 @@ export class TasksService {
   }
 
   async get(user: SessionUser, id: string): Promise<TaskDto> {
-    const task = await this.findActive(id);
-    await this.access.require(user.id, task.groupId);
+    await this.forWrite(user, id);
     return this.load(id);
   }
 
@@ -215,11 +217,14 @@ export class TasksService {
   }
 
   async update(user: SessionUser, id: string, dto: UpdateTaskDto): Promise<TaskDto> {
-    const task = await this.findActive(id);
-    const m = await this.access.require(user.id, task.groupId);
+    const { task, m } = await this.forWrite(user, id, dto.expectedUpdatedAt, {
+      deletedMessage: 'This task has been deleted and can no longer be edited.',
+      staleMessage:
+        'This task was edited since you last loaded it. You cannot save changes on a previous version.',
+    });
 
     const changed = (Object.keys(dto) as (keyof UpdateTaskDto)[]).filter(
-      (k) => dto[k] !== undefined,
+      (k) => k !== 'expectedUpdatedAt' && dto[k] !== undefined,
     );
     if (changed.length === 0) return this.load(id);
     if (!canUpdateTask(m, task, changed)) {
@@ -299,34 +304,42 @@ export class TasksService {
       throw fieldError('dueTime', 'Due time cannot be earlier than start time.');
     }
 
+    data.updatedAt = nextUpdatedAt(task.updatedAt);
+
     await this.prisma.$transaction(async (tx) => {
-      if (Object.keys(data).length) await tx.task.update({ where: { id }, data });
+      await tx.task.update({ where: { id }, data });
       if (dto.tags !== undefined) await this.setTags(tx, task.groupId, id, dto.tags);
     });
     return this.load(id);
   }
 
-  complete(user: SessionUser, id: string) {
-    return this.update(user, id, { status: 'DONE' });
+  complete(user: SessionUser, id: string, expectedUpdatedAt?: string) {
+    return this.update(user, id, { status: 'DONE', expectedUpdatedAt });
   }
 
   /** Reopen a completed task (Completed → "Restore"). */
-  restore(user: SessionUser, id: string) {
-    return this.update(user, id, { status: 'TODO' });
+  restore(user: SessionUser, id: string, expectedUpdatedAt?: string) {
+    return this.update(user, id, { status: 'TODO', expectedUpdatedAt });
   }
 
-  async remove(user: SessionUser, id: string): Promise<void> {
-    const task = await this.findActive(id);
-    const m = await this.access.require(user.id, task.groupId);
+  async remove(user: SessionUser, id: string, expectedUpdatedAt?: string): Promise<void> {
+    const { task, m } = await this.forWrite(user, id, expectedUpdatedAt, {
+      deletedMessage: 'This task has already been deleted.',
+      staleMessage:
+        'This task was edited since you last loaded it. Refresh to review the latest version before deleting.',
+    });
     if (!canDeleteTask(m)) throw ApiException.forbidden('Only group admins can delete tasks.');
-    await this.prisma.task.update({ where: { id }, data: { deletedAt: new Date() } });
+    await this.prisma.task.update({
+      where: { id },
+      data: { deletedAt: new Date(), updatedAt: nextUpdatedAt(task.updatedAt) },
+    });
   }
 
   /** "Undo" for delete. Possible for 7 days (a scheduled purge removes older rows later). */
   async undelete(user: SessionUser, id: string): Promise<TaskDto> {
     const task = await this.prisma.task.findFirst({
       where: { id },
-      select: { id: true, groupId: true, deletedAt: true },
+      select: { id: true, groupId: true, deletedAt: true, updatedAt: true },
     });
     if (!task) throw ApiException.notFound();
     const m = await this.access.require(user.id, task.groupId);
@@ -335,7 +348,10 @@ export class TasksService {
     if (task.deletedAt) {
       if (Date.now() - task.deletedAt.getTime() > UNDELETE_WINDOW_MS)
         throw ApiException.notFound('This task can no longer be restored.');
-      await this.prisma.task.update({ where: { id }, data: { deletedAt: null } });
+      await this.prisma.task.update({
+        where: { id },
+        data: { deletedAt: null, updatedAt: nextUpdatedAt(task.updatedAt) },
+      });
     }
     return this.load(id);
   }
@@ -343,7 +359,10 @@ export class TasksService {
   // ───────────────────────────── subtasks ─────────────────────────────
 
   async addSubtask(user: SessionUser, taskId: string, dto: SubtaskCreateDto): Promise<TaskDto> {
-    const { task, m } = await this.forWrite(user, taskId);
+    const { task, m } = await this.forWrite(user, taskId, dto.expectedUpdatedAt, {
+      deletedMessage: 'This task has been deleted and its subtasks can no longer be modified.',
+      staleMessage: 'This task was edited elsewhere. Refresh before adding a small step.',
+    });
     if (!canUpdateTask(m, task, ['subtasks']))
       throw ApiException.forbidden('Only group admins can change small steps.');
     const agg = await this.prisma.subtask.aggregate({
@@ -356,8 +375,14 @@ export class TasksService {
         'title',
         `A task can have up to ${TASK_LIMITS.subtasksPerTask} small steps.`,
       );
-    await this.prisma.subtask.create({
-      data: { taskId, title: dto.title, position: (agg._max.position ?? -1) + 1 },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.subtask.create({
+        data: { taskId, title: dto.title, position: (agg._max.position ?? -1) + 1 },
+      });
+      await tx.task.update({
+        where: { id: taskId },
+        data: { updatedAt: nextUpdatedAt(task.updatedAt) },
+      });
     });
     return this.load(taskId);
   }
@@ -368,7 +393,10 @@ export class TasksService {
     subtaskId: string,
     dto: SubtaskUpdateDto,
   ): Promise<TaskDto> {
-    const { task, m } = await this.forWrite(user, taskId);
+    const { task, m } = await this.forWrite(user, taskId, dto.expectedUpdatedAt, {
+      deletedMessage: 'This task has been deleted and its subtasks can no longer be modified.',
+      staleMessage: 'This task was edited elsewhere. Refresh before updating a small step.',
+    });
     const sub = await this.prisma.subtask.findFirst({ where: { id: subtaskId, taskId } });
     if (!sub) throw ApiException.notFound();
 
@@ -402,16 +430,34 @@ export class TasksService {
         for (const [i, id] of ids.entries())
           await tx.subtask.update({ where: { id }, data: { position: i } });
       }
+      await tx.task.update({
+        where: { id: taskId },
+        data: { updatedAt: nextUpdatedAt(task.updatedAt) },
+      });
     });
     return this.load(taskId);
   }
 
-  async removeSubtask(user: SessionUser, taskId: string, subtaskId: string): Promise<TaskDto> {
-    const { task, m } = await this.forWrite(user, taskId);
+  async removeSubtask(
+    user: SessionUser,
+    taskId: string,
+    subtaskId: string,
+    expectedUpdatedAt?: string,
+  ): Promise<TaskDto> {
+    const { task, m } = await this.forWrite(user, taskId, expectedUpdatedAt, {
+      deletedMessage: 'This task has been deleted and its subtasks can no longer be modified.',
+      staleMessage: 'This task was edited elsewhere. Refresh before deleting a small step.',
+    });
     if (!canUpdateTask(m, task, ['subtasks']))
       throw ApiException.forbidden('Only group admins can change small steps.');
-    const res = await this.prisma.subtask.deleteMany({ where: { id: subtaskId, taskId } });
-    if (res.count === 0) throw ApiException.notFound();
+    await this.prisma.$transaction(async (tx) => {
+      const res = await tx.subtask.deleteMany({ where: { id: subtaskId, taskId } });
+      if (res.count === 0) throw ApiException.notFound();
+      await tx.task.update({
+        where: { id: taskId },
+        data: { updatedAt: nextUpdatedAt(task.updatedAt) },
+      });
+    });
     return this.load(taskId);
   }
 
@@ -425,9 +471,14 @@ export class TasksService {
     return todayIn(s?.timeZone ?? 'UTC');
   }
 
-  private async findActive(id: string) {
+  private async forWrite(
+    user: SessionUser,
+    taskId: string,
+    expectedUpdatedAt?: string,
+    messages?: { deletedMessage?: string; staleMessage?: string },
+  ) {
     const task = await this.prisma.task.findFirst({
-      where: { id, deletedAt: null },
+      where: { id: taskId },
       select: {
         id: true,
         groupId: true,
@@ -438,15 +489,22 @@ export class TasksService {
         startTime: true,
         dueDate: true,
         dueTime: true,
+        deletedAt: true,
+        updatedAt: true,
       },
     });
     if (!task) throw ApiException.notFound('We couldn’t find that task.');
-    return task;
-  }
-
-  private async forWrite(user: SessionUser, taskId: string) {
-    const task = await this.findActive(taskId);
     const m = await this.access.require(user.id, task.groupId);
+    if (task.deletedAt) {
+      throw ApiException.taskDeleted(messages?.deletedMessage);
+    }
+    if (
+      expectedUpdatedAt !== undefined &&
+      task.updatedAt &&
+      task.updatedAt.toISOString() !== expectedUpdatedAt
+    ) {
+      throw ApiException.staleTask(messages?.staleMessage);
+    }
     return { task, m };
   }
 

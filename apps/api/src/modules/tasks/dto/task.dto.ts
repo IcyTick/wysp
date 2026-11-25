@@ -169,6 +169,18 @@ export class UpdateTaskDto extends TaskFieldsDto {
     message: 'Task title must contain letters or numbers, not only symbols.',
   })
   title?: string;
+
+  @ApiPropertyOptional({ description: 'Optimistic concurrency timestamp (task.updatedAt)' })
+  @IsOptional()
+  @IsString()
+  expectedUpdatedAt?: string;
+}
+
+export class TaskVersionDto {
+  @ApiPropertyOptional({ description: 'Optimistic concurrency timestamp (task.updatedAt)' })
+  @IsOptional()
+  @IsString()
+  expectedUpdatedAt?: string;
 }
 
 export class ListTasksQueryDto {
@@ -284,6 +296,11 @@ export class SubtaskCreateDto {
   @IsString()
   @Length(1, TASK_LIMITS.subtaskTitleMax, { message: 'Enter a small step.' })
   title!: string;
+
+  @ApiPropertyOptional({ description: 'Optimistic concurrency timestamp (task.updatedAt)' })
+  @IsOptional()
+  @IsString()
+  expectedUpdatedAt?: string;
 }
 
 export class SubtaskUpdateDto {
@@ -301,6 +318,11 @@ export class SubtaskUpdateDto {
   @Min(0)
   @Max(10_000)
   position?: number;
+
+  @ApiPropertyOptional({ description: 'Optimistic concurrency timestamp (task.updatedAt)' })
+  @IsOptional()
+  @IsString()
+  expectedUpdatedAt?: string;
 }
 
 export class WorkspaceQueryDto {

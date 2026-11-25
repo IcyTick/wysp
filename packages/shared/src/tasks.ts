@@ -177,4 +177,7 @@ export interface CreateTaskInput {
   subtasks?: string[];
 }
 
-export type UpdateTaskInput = Partial<Omit<CreateTaskInput, 'groupId' | 'subtasks'>>;
+export type UpdateTaskInput = Partial<Omit<CreateTaskInput, 'groupId' | 'subtasks'>> & {
+  /** Optimistic concurrency guard: must match the current task.updatedAt if supplied. */
+  expectedUpdatedAt?: string;
+};

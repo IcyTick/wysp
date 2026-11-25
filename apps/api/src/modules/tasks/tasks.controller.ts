@@ -21,6 +21,7 @@ import {
   ListTasksQueryDto,
   SubtaskCreateDto,
   SubtaskUpdateDto,
+  TaskVersionDto,
   UpdateTaskDto,
   WorkspaceQueryDto,
 } from './dto/task.dto';
@@ -74,8 +75,12 @@ export class TasksController {
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete a task (soft delete; undo with POST …/undelete)' })
-  remove(@CurrentUser() user: SessionUser, @Param('id', Id()) id: string): Promise<void> {
-    return this.tasks.remove(user, id);
+  remove(
+    @CurrentUser() user: SessionUser,
+    @Param('id', Id()) id: string,
+    @Query() q?: TaskVersionDto,
+  ): Promise<void> {
+    return this.tasks.remove(user, id, q?.expectedUpdatedAt);
   }
 
   @Post(':id/undelete')
@@ -88,15 +93,23 @@ export class TasksController {
   @Post(':id/complete')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Mark a task done' })
-  complete(@CurrentUser() user: SessionUser, @Param('id', Id()) id: string): Promise<TaskDto> {
-    return this.tasks.complete(user, id);
+  complete(
+    @CurrentUser() user: SessionUser,
+    @Param('id', Id()) id: string,
+    @Body() dto?: TaskVersionDto,
+  ): Promise<TaskDto> {
+    return this.tasks.complete(user, id, dto?.expectedUpdatedAt);
   }
 
   @Post(':id/restore')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reopen a completed task (back to To Do)' })
-  restore(@CurrentUser() user: SessionUser, @Param('id', Id()) id: string): Promise<TaskDto> {
-    return this.tasks.restore(user, id);
+  restore(
+    @CurrentUser() user: SessionUser,
+    @Param('id', Id()) id: string,
+    @Body() dto?: TaskVersionDto,
+  ): Promise<TaskDto> {
+    return this.tasks.restore(user, id, dto?.expectedUpdatedAt);
   }
 
   @Post(':id/subtasks')
@@ -126,8 +139,9 @@ export class TasksController {
     @CurrentUser() user: SessionUser,
     @Param('id', Id()) id: string,
     @Param('subtaskId', Id()) subtaskId: string,
+    @Query() q?: TaskVersionDto,
   ): Promise<TaskDto> {
-    return this.tasks.removeSubtask(user, id, subtaskId);
+    return this.tasks.removeSubtask(user, id, subtaskId, q?.expectedUpdatedAt);
   }
 }
 

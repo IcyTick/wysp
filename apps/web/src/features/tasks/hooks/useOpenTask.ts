@@ -9,12 +9,15 @@ export function useOpenTask() {
   const [sp, setSp] = useSearchParams();
   const taskId = sp.get('task');
   const open = useCallback(
-    (t: Pick<TaskDto, 'id'>) =>
-      setSp((p) => {
-        const n = new URLSearchParams(p);
-        n.set('task', t.id);
-        return n;
-      }),
+    (t: Pick<TaskDto, 'id'> & { updatedAt?: string }) =>
+      setSp(
+        (p) => {
+          const n = new URLSearchParams(p);
+          n.set('task', t.id);
+          return n;
+        },
+        { state: t.updatedAt ? { expectedUpdatedAt: t.updatedAt } : undefined },
+      ),
     [setSp],
   );
   const close = useCallback(

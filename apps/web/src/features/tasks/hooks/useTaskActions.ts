@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router';
 import type { Priority, TaskDto, TaskStatus } from '@wysp/shared';
 import { ApiError } from '@/shared/api/client';
 import { addDays, formatMedium, fromISO } from '@/shared/lib/dates';
+import { useT } from '@/shared/lib/i18n';
 import { useToast } from '@/shared/ui';
+import { getTaskErrorCopy, isTaskDeletedError, isTaskStaleError } from '../lib/task-errors';
 import { useDeleteTask, useSetDone, useUndeleteTask, useUpdateTask } from './queries';
 import { useOpenTask } from './useOpenTask';
 
@@ -16,6 +18,7 @@ const reason = (e: unknown) => (e instanceof ApiError ? e.message : 'Please try 
 export function useTaskActions() {
   const toast = useToast();
   const nav = useNavigate();
+  const { lang } = useT();
   const { taskId: openTaskId, close: closeOpenTask } = useOpenTask();
   const setDone = useSetDone();
   const update = useUpdateTask();
@@ -23,27 +26,40 @@ export function useTaskActions() {
   const undelete = useUndeleteTask();
 
   const fail = useCallback(
-    (title: string) => (e: unknown) => toast.show({ tone: 'error', title, description: reason(e) }),
-    [toast],
+    (fallbackTitle: string, taskId?: string) => (e: unknown) => {
+      if (isTaskDeletedError(e) || isTaskStaleError(e)) {
+        const copy = getTaskErrorCopy(e, lang);
+        if (isTaskDeletedError(e) && taskId && openTaskId === taskId) {
+          closeOpenTask();
+        }
+        toast.show({ tone: 'error', title: copy.title, description: copy.message });
+        return;
+      }
+      toast.show({ tone: 'error', title: fallbackTitle, description: reason(e) });
+    },
+    [toast, lang, openTaskId, closeOpenTask],
   );
 
   const toggleDone = useCallback(
-    (task: Pick<TaskDto, 'id' | 'title' | 'status'>) => {
+    (task: Pick<TaskDto, 'id' | 'title' | 'status' | 'updatedAt'>) => {
       const done = task.status !== 'DONE';
       setDone.mutate(
-        { id: task.id, done },
+        { id: task.id, done, expectedUpdatedAt: task.updatedAt },
         {
-          onSuccess: () =>
+          onSuccess: (updated) =>
             toast.show({
               title: done ? `${task.title} completed` : `${task.title} restored`,
               description: done ? 'A little progress, saved.' : 'Moved back to To Do.',
               action: {
                 label: 'Undo',
                 onClick: () =>
-                  setDone.mutate({ id: task.id, done: !done }, { onError: fail('Couldn’t undo') }),
+                  setDone.mutate(
+                    { id: task.id, done: !done, expectedUpdatedAt: updated.updatedAt },
+                    { onError: fail('Couldn’t undo', task.id) },
+                  ),
               },
             }),
-          onError: fail(done ? 'Couldn’t complete the task' : 'Couldn’t restore the task'),
+          onError: fail(done ? 'Couldn’t complete the task' : 'Couldn’t restore the task', task.id),
         },
       );
     },
@@ -51,82 +67,100 @@ export function useTaskActions() {
   );
 
   const setPriority = useCallback(
-    (task: Pick<TaskDto, 'id'>, priority: Priority) =>
+    (task: Pick<TaskDto, 'id' | 'updatedAt'>, priority: Priority) =>
       update.mutate(
-        { id: task.id, input: { priority } },
-        { onError: fail('Couldn’t change the priority') },
+        { id: task.id, input: { priority, expectedUpdatedAt: task.updatedAt } },
+        { onError: fail('Couldn’t change the priority', task.id) },
       ),
     [update, fail],
   );
 
   const setStatus = useCallback(
-    (task: Pick<TaskDto, 'id'>, status: TaskStatus) =>
+    (task: Pick<TaskDto, 'id' | 'updatedAt'>, status: TaskStatus) =>
       update.mutate(
-        { id: task.id, input: { status } },
-        { onError: fail('Couldn’t change the status') },
+        { id: task.id, input: { status, expectedUpdatedAt: task.updatedAt } },
+        { onError: fail('Couldn’t change the status', task.id) },
       ),
     [update, fail],
   );
 
   const deleteTask = useCallback(
-    (task: Pick<TaskDto, 'id' | 'title'>, after?: () => void) =>
-      remove.mutate(task.id, {
-        onSuccess: () => {
-          const curParam = new URLSearchParams(window.location.search).get('task');
-          if (openTaskId === task.id || curParam === task.id) {
-            closeOpenTask();
-          }
-          after?.();
-          toast.show({
-            title: 'Task deleted',
-            description: `${task.title} was removed.`,
-            action: {
-              label: 'Undo',
-              onClick: () =>
-                undelete.mutate(task.id, { onError: fail('Couldn’t restore the task') }),
-            },
-          });
+    (task: Pick<TaskDto, 'id' | 'title' | 'updatedAt'>, after?: () => void) =>
+      remove.mutate(
+        { id: task.id, expectedUpdatedAt: task.updatedAt },
+        {
+          onSuccess: () => {
+            const curParam = new URLSearchParams(window.location.search).get('task');
+            if (openTaskId === task.id || curParam === task.id) {
+              closeOpenTask();
+            }
+            after?.();
+            toast.show({
+              title: 'Task deleted',
+              description: `${task.title} was removed.`,
+              action: {
+                label: 'Undo',
+                onClick: () =>
+                  undelete.mutate(task.id, { onError: fail('Couldn’t restore the task', task.id) }),
+              },
+            });
+          },
+          onError: fail('Couldn’t delete the task', task.id),
         },
-        onError: fail('Couldn’t delete the task'),
-      }),
+      ),
     [remove, openTaskId, closeOpenTask, toast, undelete, fail],
   );
 
-  const edit = useCallback((task: Pick<TaskDto, 'id'>) => nav(`/tasks/${task.id}/edit`), [nav]);
+  const edit = useCallback(
+    (task: Pick<TaskDto, 'id' | 'updatedAt'>) =>
+      nav(`/tasks/${task.id}/edit`, { state: { expectedUpdatedAt: task.updatedAt } }),
+    [nav],
+  );
 
   const rescheduleTask = useCallback(
-    (task: Pick<TaskDto, 'id' | 'title' | 'startDate' | 'dueDate'>, targetDate: string) => {
-      let input: { startDate?: string | null; dueDate?: string | null } = {};
+    (
+      task: Pick<TaskDto, 'id' | 'title' | 'startDate' | 'dueDate' | 'updatedAt'>,
+      targetDate: string,
+    ) => {
+      let input: { startDate?: string | null; dueDate?: string | null; expectedUpdatedAt?: string } =
+        { expectedUpdatedAt: task.updatedAt };
       if (task.startDate && task.dueDate) {
         const startMs = fromISO(task.startDate).getTime();
         const dueMs = fromISO(task.dueDate).getTime();
         const diffDays = Math.max(0, Math.round((dueMs - startMs) / 86400000));
         const newDue = addDays(targetDate, diffDays);
-        input = { startDate: targetDate, dueDate: newDue };
+        input = { ...input, startDate: targetDate, dueDate: newDue };
       } else if (task.startDate) {
-        input = { startDate: targetDate };
+        input = { ...input, startDate: targetDate };
       } else {
-        input = { dueDate: targetDate };
+        input = { ...input, dueDate: targetDate };
       }
       const prevStartDate = task.startDate;
       const prevDueDate = task.dueDate;
       update.mutate(
         { id: task.id, input },
         {
-          onSuccess: () =>
+          onSuccess: (updated) =>
             toast.show({
               title: 'Task rescheduled',
               description: `${task.title} moved to ${formatMedium(targetDate)}.`,
               action: {
                 label: 'Undo',
                 onClick: () =>
-                  update.mutate({
-                    id: task.id,
-                    input: { startDate: prevStartDate, dueDate: prevDueDate },
-                  }),
+                  update.mutate(
+                    {
+                      id: task.id,
+                      input: {
+                        startDate: prevStartDate,
+                        dueDate: prevDueDate,
+                        expectedUpdatedAt: updated.updatedAt,
+                      },
+                    },
+                    { onError: fail('Couldn’t undo reschedule', task.id) },
+                  ),
               },
             }),
-          onError: fail('Couldn’t reschedule task'),
+          onError: fail('Couldn’t reschedule task', task.id),
         },
       );
     },

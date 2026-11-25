@@ -376,6 +376,42 @@ export function initGuestData(): { tasks: TaskDto[]; projects: ProjectDto[] } {
 
 // ──────────────────────────────── Tasks CRUD ────────────────────────────────
 
+function nextIsoAfter(prevIso?: string | null): string {
+  const prevMs = prevIso ? new Date(prevIso).getTime() : 0;
+  const nowMs = Date.now();
+  return new Date(Math.max(nowMs, Number.isFinite(prevMs) ? prevMs + 1 : 0)).toISOString();
+}
+
+function requireActiveGuestTask(
+  id: string,
+  expectedUpdatedAt?: string,
+  messages?: { deleted?: string; stale?: string },
+): { tasks: TaskDto[]; idx: number; task: TaskDto } {
+  const tasks = getStoredTasks();
+  const idx = tasks.findIndex((t) => t.id === id);
+  if (idx === -1) {
+    const deleted = getDeletedTasks();
+    if (deleted[id]) {
+      throw new ApiError(
+        404,
+        'TASK_DELETED',
+        messages?.deleted ?? 'This task has been deleted and is no longer accessible.',
+      );
+    }
+    throw new ApiError(404, 'NOT_FOUND', 'We couldn’t find that task.');
+  }
+  const task = tasks[idx]!;
+  if (expectedUpdatedAt !== undefined && task.updatedAt !== expectedUpdatedAt) {
+    throw new ApiError(
+      409,
+      'STALE_TASK',
+      messages?.stale ??
+        'This task has been edited since you last loaded it. Refresh to see the latest version.',
+    );
+  }
+  return { tasks, idx, task };
+}
+
 export function listGuestTasks(q: TaskListQuery): Paginated<TaskDto> {
   const allTasks = getStoredTasks();
   const projects = getStoredProjects();
@@ -546,9 +582,7 @@ export function listGuestTasks(q: TaskListQuery): Paginated<TaskDto> {
 }
 
 export function getGuestTask(id: string): TaskDto {
-  const tasks = getStoredTasks();
-  const task = tasks.find((t) => t.id === id);
-  if (!task) throw new ApiError(404, 'NOT_FOUND', 'Task not found');
+  const { task } = requireActiveGuestTask(id);
   return task;
 }
 
@@ -618,27 +652,28 @@ export function createGuestTask(input: CreateTaskInput): TaskDto {
 }
 
 export function updateGuestTask(id: string, patch: UpdateTaskInput): TaskDto {
-  const tasks = getStoredTasks();
+  const { expectedUpdatedAt, ...fields } = patch;
+  const { tasks, idx, task: prev } = requireActiveGuestTask(id, expectedUpdatedAt, {
+    deleted: 'This task has been deleted and can no longer be edited.',
+    stale:
+      'This task was edited since you last loaded it. You cannot save changes on a previous version.',
+  });
   const projects = getStoredProjects();
-  const idx = tasks.findIndex((t) => t.id === id);
-  if (idx === -1) throw new ApiError(404, 'NOT_FOUND', 'Task not found');
-
-  const prev = tasks[idx]!;
-  const now = new Date().toISOString();
+  const now = nextIsoAfter(prev.updatedAt);
 
   let project = prev.project;
-  if (patch.projectId !== undefined) {
-    if (patch.projectId === null) {
+  if (fields.projectId !== undefined) {
+    if (fields.projectId === null) {
       project = null;
     } else {
-      const p = projects.find((x) => x.id === patch.projectId);
+      const p = projects.find((x) => x.id === fields.projectId);
       project = p ? { id: p.id, name: p.name, color: p.color, status: p.status } : null;
     }
   }
 
   let tags = prev.tags;
-  if (patch.tags !== undefined) {
-    tags = (patch.tags || []).map((t, i) => {
+  if (fields.tags !== undefined) {
+    tags = (fields.tags || []).map((t, i) => {
       const raw = typeof t === 'string' ? t : (t as { name: string }).name;
       const clean = raw.replace(/^#+/, '').trim();
       return {
@@ -650,16 +685,16 @@ export function updateGuestTask(id: string, patch: UpdateTaskInput): TaskDto {
     });
   }
 
-  const status = patch.status !== undefined ? patch.status : prev.status;
+  const status = fields.status !== undefined ? fields.status : prev.status;
   let completedAt = prev.completedAt;
-  if (patch.status !== undefined) {
-    completedAt = patch.status === 'DONE' ? (prev.completedAt || now) : null;
+  if (fields.status !== undefined) {
+    completedAt = fields.status === 'DONE' ? (prev.completedAt || now) : null;
   }
 
   const updated: TaskDto = {
     ...prev,
-    ...patch,
-    projectId: patch.projectId !== undefined ? patch.projectId : prev.projectId,
+    ...fields,
+    projectId: fields.projectId !== undefined ? fields.projectId : prev.projectId,
     project,
     status,
     completedAt,
@@ -672,21 +707,23 @@ export function updateGuestTask(id: string, patch: UpdateTaskInput): TaskDto {
   return updated;
 }
 
-export function completeGuestTask(id: string): TaskDto {
-  return updateGuestTask(id, { status: 'DONE' });
+export function completeGuestTask(id: string, expectedUpdatedAt?: string): TaskDto {
+  return updateGuestTask(id, { status: 'DONE', expectedUpdatedAt });
 }
 
-export function restoreGuestTask(id: string): TaskDto {
-  return updateGuestTask(id, { status: 'TODO' });
+export function restoreGuestTask(id: string, expectedUpdatedAt?: string): TaskDto {
+  return updateGuestTask(id, { status: 'TODO', expectedUpdatedAt });
 }
 
-export function removeGuestTask(id: string): void {
-  const tasks = getStoredTasks();
-  const task = tasks.find((t) => t.id === id);
-  if (!task) return;
+export function removeGuestTask(id: string, expectedUpdatedAt?: string): void {
+  const { tasks, task } = requireActiveGuestTask(id, expectedUpdatedAt, {
+    deleted: 'This task has already been deleted.',
+    stale:
+      'This task was edited since you last loaded it. Refresh to review the latest version before deleting.',
+  });
 
   const deleted = getDeletedTasks();
-  deleted[id] = task;
+  deleted[id] = { ...task, updatedAt: nextIsoAfter(task.updatedAt) };
   saveDeletedTasks(deleted);
 
   const remaining = tasks.filter((t) => t.id !== id);
@@ -701,16 +738,22 @@ export function undeleteGuestTask(id: string): TaskDto {
   delete deleted[id];
   saveDeletedTasks(deleted);
 
+  const restored = { ...task, updatedAt: nextIsoAfter(task.updatedAt) };
   const tasks = getStoredTasks();
-  tasks.unshift(task);
+  tasks.unshift(restored);
   saveTasks(tasks);
-  return task;
+  return restored;
 }
 
-export function addGuestSubtask(taskId: string, title: string): TaskDto {
-  const tasks = getStoredTasks();
-  const task = tasks.find((t) => t.id === taskId);
-  if (!task) throw new ApiError(404, 'NOT_FOUND', 'Task not found');
+export function addGuestSubtask(
+  taskId: string,
+  title: string,
+  expectedUpdatedAt?: string,
+): TaskDto {
+  const { tasks, task } = requireActiveGuestTask(taskId, expectedUpdatedAt, {
+    deleted: 'This task has been deleted and its subtasks can no longer be modified.',
+    stale: 'This task was edited elsewhere. Refresh before adding a small step.',
+  });
 
   const newSub: SubtaskDto = {
     id: `gsub-${Date.now()}-${task.subtasks.length}`,
@@ -719,7 +762,7 @@ export function addGuestSubtask(taskId: string, title: string): TaskDto {
     position: task.subtasks.length,
   };
   task.subtasks.push(newSub);
-  task.updatedAt = new Date().toISOString();
+  task.updatedAt = nextIsoAfter(task.updatedAt);
   saveTasks(tasks);
   return task;
 }
@@ -727,11 +770,12 @@ export function addGuestSubtask(taskId: string, title: string): TaskDto {
 export function updateGuestSubtask(
   taskId: string,
   subtaskId: string,
-  body: { title?: string; done?: boolean; position?: number },
+  body: { title?: string; done?: boolean; position?: number; expectedUpdatedAt?: string },
 ): TaskDto {
-  const tasks = getStoredTasks();
-  const task = tasks.find((t) => t.id === taskId);
-  if (!task) throw new ApiError(404, 'NOT_FOUND', 'Task not found');
+  const { tasks, task } = requireActiveGuestTask(taskId, body.expectedUpdatedAt, {
+    deleted: 'This task has been deleted and its subtasks can no longer be modified.',
+    stale: 'This task was edited elsewhere. Refresh before updating a small step.',
+  });
 
   const sub = task.subtasks.find((s) => s.id === subtaskId);
   if (!sub) throw new ApiError(404, 'NOT_FOUND', 'Subtask not found');
@@ -748,21 +792,26 @@ export function updateGuestSubtask(
     task.subtasks = list;
   }
 
-  task.updatedAt = new Date().toISOString();
+  task.updatedAt = nextIsoAfter(task.updatedAt);
   saveTasks(tasks);
   return task;
 }
 
-export function removeGuestSubtask(taskId: string, subtaskId: string): TaskDto {
-  const tasks = getStoredTasks();
-  const task = tasks.find((t) => t.id === taskId);
-  if (!task) throw new ApiError(404, 'NOT_FOUND', 'Task not found');
+export function removeGuestSubtask(
+  taskId: string,
+  subtaskId: string,
+  expectedUpdatedAt?: string,
+): TaskDto {
+  const { tasks, task } = requireActiveGuestTask(taskId, expectedUpdatedAt, {
+    deleted: 'This task has been deleted and its subtasks can no longer be modified.',
+    stale: 'This task was edited elsewhere. Refresh before deleting a small step.',
+  });
 
   task.subtasks = task.subtasks.filter((s) => s.id !== subtaskId);
   task.subtasks.forEach((s, idx) => {
     s.position = idx;
   });
-  task.updatedAt = new Date().toISOString();
+  task.updatedAt = nextIsoAfter(task.updatedAt);
   saveTasks(tasks);
   return task;
 }
@@ -1076,12 +1125,12 @@ export async function handleGuestRequest<T>(
 
     if (rest.endsWith('/complete') && method === 'POST') {
       const id = rest.replace('/complete', '');
-      return completeGuestTask(id) as T;
+      return completeGuestTask(id, json?.expectedUpdatedAt as string | undefined) as T;
     }
 
     if (rest.endsWith('/restore') && method === 'POST') {
       const id = rest.replace('/restore', '');
-      return restoreGuestTask(id) as T;
+      return restoreGuestTask(id, json?.expectedUpdatedAt as string | undefined) as T;
     }
 
     if (rest.endsWith('/undelete') && method === 'POST') {
@@ -1092,13 +1141,30 @@ export async function handleGuestRequest<T>(
     if (rest.includes('/subtasks')) {
       const [taskId, , subtaskId] = rest.split('/');
       if (!subtaskId && method === 'POST') {
-        return addGuestSubtask(taskId!, (json?.title as string) || '') as T;
+        return addGuestSubtask(
+          taskId!,
+          (json?.title as string) || '',
+          json?.expectedUpdatedAt as string | undefined,
+        ) as T;
       }
       if (subtaskId && method === 'PATCH') {
-        return updateGuestSubtask(taskId!, subtaskId, (json as { title?: string; done?: boolean; position?: number }) || {}) as T;
+        return updateGuestSubtask(
+          taskId!,
+          subtaskId,
+          (json as {
+            title?: string;
+            done?: boolean;
+            position?: number;
+            expectedUpdatedAt?: string;
+          }) || {},
+        ) as T;
       }
       if (subtaskId && method === 'DELETE') {
-        return removeGuestSubtask(taskId!, subtaskId) as T;
+        return removeGuestSubtask(
+          taskId!,
+          subtaskId,
+          sp.get('expectedUpdatedAt') || undefined,
+        ) as T;
       }
     }
 
@@ -1111,7 +1177,7 @@ export async function handleGuestRequest<T>(
       return updateGuestTask(id, (json as unknown as UpdateTaskInput) || {}) as T;
     }
     if (method === 'DELETE') {
-      removeGuestTask(id);
+      removeGuestTask(id, sp.get('expectedUpdatedAt') || undefined);
       return undefined as T;
     }
   }

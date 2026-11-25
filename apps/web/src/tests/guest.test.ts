@@ -134,11 +134,50 @@ describe('guest mode & local device storage', () => {
 
     // Delete task and undelete
     removeGuestTask(created.id);
-    assert.throws(() => getGuestTask(created.id));
+    assert.throws(
+      () => getGuestTask(created.id),
+      (err: any) => err.status === 404 && err.code === 'TASK_DELETED',
+    );
+    assert.throws(
+      () => updateGuestTask(created.id, { title: 'Should fail' }),
+      (err: any) => err.status === 404 && err.code === 'TASK_DELETED',
+    );
+    assert.throws(
+      () => completeGuestTask(created.id),
+      (err: any) => err.status === 404 && err.code === 'TASK_DELETED',
+    );
+    assert.throws(
+      () => removeGuestTask(created.id),
+      (err: any) => err.status === 404 && err.code === 'TASK_DELETED',
+    );
 
     const undeleted = undeleteGuestTask(created.id);
     assert.strictEqual(undeleted.id, created.id);
     assert.strictEqual(getGuestTask(created.id).title, 'Review local guest storage (updated)');
+
+    // Reject actions on previous version of an edited task
+    const v1 = getGuestTask(created.id);
+    const v2 = updateGuestTask(created.id, {
+      title: 'Version 2',
+      expectedUpdatedAt: v1.updatedAt,
+    });
+    assert.notStrictEqual(v2.updatedAt, v1.updatedAt);
+    assert.throws(
+      () =>
+        updateGuestTask(created.id, {
+          title: 'Stale edit',
+          expectedUpdatedAt: v1.updatedAt,
+        }),
+      (err: any) => err.status === 409 && err.code === 'STALE_TASK',
+    );
+    assert.throws(
+      () => completeGuestTask(created.id, v1.updatedAt),
+      (err: any) => err.status === 409 && err.code === 'STALE_TASK',
+    );
+    assert.throws(
+      () => removeGuestTask(created.id, v1.updatedAt),
+      (err: any) => err.status === 409 && err.code === 'STALE_TASK',
+    );
   });
 
   it('manages subtasks on guest tasks', () => {

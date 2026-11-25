@@ -285,5 +285,68 @@ describe('TasksService', () => {
       );
       expect(res.id).toBe('task-recent');
     });
+
+    it('rejects reading, updating, completing, or deleting a deleted task with TASK_DELETED', async () => {
+      const deletedTask = {
+        id: 'task-del',
+        groupId: 'group-1',
+        assigneeId: null,
+        status: 'TODO',
+        completedAt: null,
+        startDate: null,
+        startTime: null,
+        dueDate: null,
+        dueTime: null,
+        deletedAt: new Date('2026-11-24T10:00:00.000Z'),
+        updatedAt: new Date('2026-11-24T10:00:00.000Z'),
+      };
+      prisma.task.findFirst.mockResolvedValue(deletedTask);
+
+      await expect(service.get(mockUser, 'task-del')).rejects.toMatchObject({
+        code: 'TASK_DELETED',
+      });
+      await expect(
+        service.update(mockUser, 'task-del', { title: 'Updated' }),
+      ).rejects.toMatchObject({
+        code: 'TASK_DELETED',
+      });
+      await expect(service.complete(mockUser, 'task-del')).rejects.toMatchObject({
+        code: 'TASK_DELETED',
+      });
+      await expect(service.remove(mockUser, 'task-del')).rejects.toMatchObject({
+        code: 'TASK_DELETED',
+      });
+    });
+
+    it('rejects actions on a previous version of an edited task with STALE_TASK', async () => {
+      const editedTask = {
+        id: 'task-v2',
+        groupId: 'group-1',
+        assigneeId: null,
+        status: 'TODO',
+        completedAt: null,
+        startDate: null,
+        startTime: null,
+        dueDate: null,
+        dueTime: null,
+        deletedAt: null,
+        updatedAt: new Date('2026-11-25T12:00:00.000Z'),
+      };
+      prisma.task.findFirst.mockResolvedValue(editedTask);
+      const oldVersion = '2026-11-25T11:00:00.000Z';
+
+      await expect(
+        service.update(mockUser, 'task-v2', { title: 'Stale edit', expectedUpdatedAt: oldVersion }),
+      ).rejects.toMatchObject({ code: 'STALE_TASK' });
+      await expect(service.complete(mockUser, 'task-v2', oldVersion)).rejects.toMatchObject({
+        code: 'STALE_TASK',
+      });
+      await expect(service.remove(mockUser, 'task-v2', oldVersion)).rejects.toMatchObject({
+        code: 'STALE_TASK',
+      });
+      await expect(
+        service.addSubtask(mockUser, 'task-v2', { title: 'Step', expectedUpdatedAt: oldVersion }),
+      ).rejects.toMatchObject({ code: 'STALE_TASK' });
+    });
   });
 });

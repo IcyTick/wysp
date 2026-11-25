@@ -2,13 +2,16 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Priority, TaskDto, TaskStatus } from '@wysp/shared';
 import { addDays, formatMedium, fromISO, localToday } from '@/shared/lib/dates';
+import { useT } from '@/shared/lib/i18n';
 import { useToast } from '@/shared/ui';
 import { tasksApi } from '../api/tasks.api';
 import { PRIORITY_LABEL, TASK_STATUS_LABEL } from '../lib/display';
+import { getTaskErrorCopy, isTaskDeletedError, isTaskStaleError } from '../lib/task-errors';
 import { useOpenTask } from './useOpenTask';
 
 export function useBatchTaskActions() {
   const toast = useToast();
+  const { lang } = useT();
   const qc = useQueryClient();
   const { taskId: openTaskId, close: closeOpenTask } = useOpenTask();
   const [isProcessing, setIsProcessing] = useState(false);
@@ -18,12 +21,26 @@ export function useBatchTaskActions() {
     void qc.invalidateQueries({ queryKey: ['projects'] });
   };
 
+  const showBatchError = (e: unknown, fallbackTitle: string, fallbackDesc?: string) => {
+    invalidate();
+    if (isTaskDeletedError(e) || isTaskStaleError(e)) {
+      const copy = getTaskErrorCopy(e, lang);
+      toast.show({ tone: 'error', title: copy.title, description: copy.message });
+      return;
+    }
+    toast.show({ tone: 'error', title: fallbackTitle, description: fallbackDesc });
+  };
+
   const markDone = async (tasks: TaskDto[], done = true) => {
     if (!tasks.length) return;
     setIsProcessing(true);
     try {
-      await Promise.all(
-        tasks.map((t) => (done ? tasksApi.complete(t.id) : tasksApi.restore(t.id))),
+      const updated = await Promise.all(
+        tasks.map((t) =>
+          done
+            ? tasksApi.complete(t.id, t.updatedAt)
+            : tasksApi.restore(t.id, t.updatedAt),
+        ),
       );
       invalidate();
       toast.show({
@@ -34,19 +51,23 @@ export function useBatchTaskActions() {
         action: {
           label: 'Undo',
           onClick: async () => {
-            await Promise.all(
-              tasks.map((t) => (!done ? tasksApi.complete(t.id) : tasksApi.restore(t.id))),
-            );
-            invalidate();
+            try {
+              await Promise.all(
+                updated.map((t) =>
+                  !done
+                    ? tasksApi.complete(t.id, t.updatedAt)
+                    : tasksApi.restore(t.id, t.updatedAt),
+                ),
+              );
+              invalidate();
+            } catch (err) {
+              showBatchError(err, 'Couldn’t undo batch update');
+            }
           },
         },
       });
-    } catch {
-      toast.show({
-        tone: 'error',
-        title: 'Batch update failed',
-        description: 'Could not update all selected tasks.',
-      });
+    } catch (e) {
+      showBatchError(e, 'Batch update failed', 'Could not update all selected tasks.');
     } finally {
       setIsProcessing(false);
     }
@@ -63,7 +84,7 @@ export function useBatchTaskActions() {
         dueDate: t.dueDate,
       }));
 
-      await Promise.all(
+      const updated = await Promise.all(
         tasks.map((t) => {
           const currentDue = t.dueDate || (t.startDate ? t.startDate : today);
           const nextDue = addDays(currentDue, days);
@@ -71,6 +92,7 @@ export function useBatchTaskActions() {
           return tasksApi.update(t.id, {
             dueDate: nextDue,
             ...(nextStart ? { startDate: nextStart } : {}),
+            expectedUpdatedAt: t.updatedAt,
           });
         }),
       );
@@ -82,24 +104,25 @@ export function useBatchTaskActions() {
         action: {
           label: 'Undo',
           onClick: async () => {
-            await Promise.all(
-              prevDates.map((p) =>
-                tasksApi.update(p.id, {
-                  dueDate: p.dueDate || null,
-                  startDate: p.startDate || null,
-                }),
-              ),
-            );
-            invalidate();
+            try {
+              await Promise.all(
+                prevDates.map((p, i) =>
+                  tasksApi.update(p.id, {
+                    dueDate: p.dueDate || null,
+                    startDate: p.startDate || null,
+                    expectedUpdatedAt: updated[i]?.updatedAt,
+                  }),
+                ),
+              );
+              invalidate();
+            } catch (err) {
+              showBatchError(err, 'Couldn’t undo postpone');
+            }
           },
         },
       });
-    } catch {
-      toast.show({
-        tone: 'error',
-        title: 'Postpone failed',
-        description: 'Could not postpone selected tasks.',
-      });
+    } catch (e) {
+      showBatchError(e, 'Postpone failed', 'Could not postpone selected tasks.');
     } finally {
       setIsProcessing(false);
     }
@@ -110,7 +133,9 @@ export function useBatchTaskActions() {
     setIsProcessing(true);
     try {
       const prevStatuses = tasks.map((t) => ({ id: t.id, status: t.status }));
-      await Promise.all(tasks.map((t) => tasksApi.update(t.id, { status })));
+      const updated = await Promise.all(
+        tasks.map((t) => tasksApi.update(t.id, { status, expectedUpdatedAt: t.updatedAt })),
+      );
       invalidate();
       toast.show({
         title: `Status set to ${TASK_STATUS_LABEL[status]}`,
@@ -118,13 +143,24 @@ export function useBatchTaskActions() {
         action: {
           label: 'Undo',
           onClick: async () => {
-            await Promise.all(prevStatuses.map((p) => tasksApi.update(p.id, { status: p.status })));
-            invalidate();
+            try {
+              await Promise.all(
+                prevStatuses.map((p, i) =>
+                  tasksApi.update(p.id, {
+                    status: p.status,
+                    expectedUpdatedAt: updated[i]?.updatedAt,
+                  }),
+                ),
+              );
+              invalidate();
+            } catch (err) {
+              showBatchError(err, 'Couldn’t undo status update');
+            }
           },
         },
       });
-    } catch {
-      toast.show({ tone: 'error', title: 'Status update failed' });
+    } catch (e) {
+      showBatchError(e, 'Status update failed');
     } finally {
       setIsProcessing(false);
     }
@@ -135,7 +171,9 @@ export function useBatchTaskActions() {
     setIsProcessing(true);
     try {
       const prevPriorities = tasks.map((t) => ({ id: t.id, priority: t.priority }));
-      await Promise.all(tasks.map((t) => tasksApi.update(t.id, { priority })));
+      const updated = await Promise.all(
+        tasks.map((t) => tasksApi.update(t.id, { priority, expectedUpdatedAt: t.updatedAt })),
+      );
       invalidate();
       toast.show({
         title: `Priority set to ${PRIORITY_LABEL[priority]}`,
@@ -143,15 +181,24 @@ export function useBatchTaskActions() {
         action: {
           label: 'Undo',
           onClick: async () => {
-            await Promise.all(
-              prevPriorities.map((p) => tasksApi.update(p.id, { priority: p.priority })),
-            );
-            invalidate();
+            try {
+              await Promise.all(
+                prevPriorities.map((p, i) =>
+                  tasksApi.update(p.id, {
+                    priority: p.priority,
+                    expectedUpdatedAt: updated[i]?.updatedAt,
+                  }),
+                ),
+              );
+              invalidate();
+            } catch (err) {
+              showBatchError(err, 'Couldn’t undo priority update');
+            }
           },
         },
       });
-    } catch {
-      toast.show({ tone: 'error', title: 'Priority update failed' });
+    } catch (e) {
+      showBatchError(e, 'Priority update failed');
     } finally {
       setIsProcessing(false);
     }
@@ -166,7 +213,9 @@ export function useBatchTaskActions() {
     setIsProcessing(true);
     try {
       const prevProjects = tasks.map((t) => ({ id: t.id, projectId: t.projectId }));
-      await Promise.all(tasks.map((t) => tasksApi.update(t.id, { projectId })));
+      const updated = await Promise.all(
+        tasks.map((t) => tasksApi.update(t.id, { projectId, expectedUpdatedAt: t.updatedAt })),
+      );
       invalidate();
       const dest = projectName || 'Inbox';
       toast.show({
@@ -175,15 +224,24 @@ export function useBatchTaskActions() {
         action: {
           label: 'Undo',
           onClick: async () => {
-            await Promise.all(
-              prevProjects.map((p) => tasksApi.update(p.id, { projectId: p.projectId })),
-            );
-            invalidate();
+            try {
+              await Promise.all(
+                prevProjects.map((p, i) =>
+                  tasksApi.update(p.id, {
+                    projectId: p.projectId,
+                    expectedUpdatedAt: updated[i]?.updatedAt,
+                  }),
+                ),
+              );
+              invalidate();
+            } catch (err) {
+              showBatchError(err, 'Couldn’t undo move');
+            }
           },
         },
       });
-    } catch {
-      toast.show({ tone: 'error', title: 'Move failed' });
+    } catch (e) {
+      showBatchError(e, 'Move failed');
     } finally {
       setIsProcessing(false);
     }
@@ -194,7 +252,7 @@ export function useBatchTaskActions() {
     setIsProcessing(true);
     try {
       const ids = tasks.map((t) => t.id);
-      await Promise.all(ids.map((id) => tasksApi.remove(id)));
+      await Promise.all(tasks.map((t) => tasksApi.remove(t.id, t.updatedAt)));
       ids.forEach((id) => qc.removeQueries({ queryKey: ['tasks', 'detail', id] }));
       invalidate();
       const curParam = new URLSearchParams(window.location.search).get('task');
@@ -208,13 +266,17 @@ export function useBatchTaskActions() {
         action: {
           label: 'Undo',
           onClick: async () => {
-            await Promise.all(ids.map((id) => tasksApi.undelete(id)));
-            invalidate();
+            try {
+              await Promise.all(ids.map((id) => tasksApi.undelete(id)));
+              invalidate();
+            } catch (err) {
+              showBatchError(err, 'Couldn’t restore tasks');
+            }
           },
         },
       });
-    } catch {
-      toast.show({ tone: 'error', title: 'Delete failed' });
+    } catch (e) {
+      showBatchError(e, 'Delete failed');
     } finally {
       setIsProcessing(false);
     }
@@ -230,19 +292,23 @@ export function useBatchTaskActions() {
         dueDate: t.dueDate,
       }));
 
-      await Promise.all(
+      const updated = await Promise.all(
         tasks.map((t) => {
-          let input: { startDate?: string | null; dueDate?: string | null } = {};
+          let input: {
+            startDate?: string | null;
+            dueDate?: string | null;
+            expectedUpdatedAt?: string;
+          } = { expectedUpdatedAt: t.updatedAt };
           if (t.startDate && t.dueDate) {
             const startMs = fromISO(t.startDate).getTime();
             const dueMs = fromISO(t.dueDate).getTime();
             const diffDays = Math.max(0, Math.round((dueMs - startMs) / 86400000));
             const newDue = addDays(targetDate, diffDays);
-            input = { startDate: targetDate, dueDate: newDue };
+            input = { ...input, startDate: targetDate, dueDate: newDue };
           } else if (t.startDate) {
-            input = { startDate: targetDate };
+            input = { ...input, startDate: targetDate };
           } else {
-            input = { dueDate: targetDate };
+            input = { ...input, dueDate: targetDate };
           }
           return tasksApi.update(t.id, input);
         }),
@@ -254,24 +320,25 @@ export function useBatchTaskActions() {
         action: {
           label: 'Undo',
           onClick: async () => {
-            await Promise.all(
-              prevDates.map((p) =>
-                tasksApi.update(p.id, {
-                  dueDate: p.dueDate || null,
-                  startDate: p.startDate || null,
-                }),
-              ),
-            );
-            invalidate();
+            try {
+              await Promise.all(
+                prevDates.map((p, i) =>
+                  tasksApi.update(p.id, {
+                    dueDate: p.dueDate || null,
+                    startDate: p.startDate || null,
+                    expectedUpdatedAt: updated[i]?.updatedAt,
+                  }),
+                ),
+              );
+              invalidate();
+            } catch (err) {
+              showBatchError(err, 'Couldn’t undo reschedule');
+            }
           },
         },
       });
-    } catch {
-      toast.show({
-        tone: 'error',
-        title: 'Reschedule failed',
-        description: 'Could not move selected tasks.',
-      });
+    } catch (e) {
+      showBatchError(e, 'Reschedule failed', 'Could not move selected tasks.');
     } finally {
       setIsProcessing(false);
     }

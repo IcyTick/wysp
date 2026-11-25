@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { PRIORITY, TASK_STATUS, type Priority, type TaskStatus } from '@wysp/shared';
 import { cn } from '@/shared/lib/cn';
 import { formatMedium } from '@/shared/lib/dates';
@@ -11,10 +12,9 @@ import {
   SegmentedControl,
   Skeleton,
 } from '@/shared/ui';
-import { ApiError } from '@/shared/api/client';
 import { useTaskAccess } from '@/features/groups/hooks/useWorkspaceRole';
 import { useT } from '@/shared/lib/i18n';
-import { useTask } from '../hooks/queries';
+import { subscribeLocalTaskUpdates, useTask } from '../hooks/queries';
 import { useTaskActions } from '../hooks/useTaskActions';
 import {
   PRIORITY_COLOR,
@@ -23,6 +23,7 @@ import {
   isDone,
   projectTone,
 } from '../lib/display';
+import { getTaskErrorCopy, isTaskDeletedError } from '../lib/task-errors';
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
 import { SubtaskList } from './SubtaskList';
 
@@ -31,17 +32,55 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
   const { data: task, isPending, isError, error, refetch } = useTask(taskId);
   const actions = useTaskActions();
   const { t, language } = useT();
+  const location = useLocation();
+  const nav = useNavigate();
   const [confirm, setConfirm] = useState(false);
+  const [staleDetected, setStaleDetected] = useState(false);
+  const loadedRef = useRef<{ id: string; updatedAt: string } | null>(null);
+  const localUpdatedAtRef = useRef<string | null>(null);
   const access = useTaskAccess({ groupId: task?.groupId, assigneeId: task?.assigneeId });
 
+  const expectedUpdatedAt = (location.state as { expectedUpdatedAt?: string } | null)
+    ?.expectedUpdatedAt;
+
   useEffect(() => {
-    if (isError) {
-      const gone = error instanceof ApiError && error.status === 404;
-      if (gone) {
-        onClose();
-      }
+    loadedRef.current = null;
+    localUpdatedAtRef.current = null;
+    setStaleDetected(false);
+  }, [taskId]);
+
+  useEffect(
+    () =>
+      subscribeLocalTaskUpdates((updated) => {
+        if (updated.id === taskId) {
+          localUpdatedAtRef.current = updated.updatedAt;
+          loadedRef.current = { id: updated.id, updatedAt: updated.updatedAt };
+        }
+      }),
+    [taskId],
+  );
+
+  useEffect(() => {
+    if (!task) return;
+    if (
+      expectedUpdatedAt &&
+      expectedUpdatedAt !== task.updatedAt &&
+      localUpdatedAtRef.current !== task.updatedAt
+    ) {
+      setStaleDetected(true);
+      return;
     }
-  }, [isError, error, onClose]);
+    if (
+      loadedRef.current &&
+      loadedRef.current.id === task.id &&
+      loadedRef.current.updatedAt !== task.updatedAt &&
+      localUpdatedAtRef.current !== task.updatedAt
+    ) {
+      setStaleDetected(true);
+      return;
+    }
+    loadedRef.current = { id: task.id, updatedAt: task.updatedAt };
+  }, [task, expectedUpdatedAt]);
 
   if (isPending) {
     return (
@@ -52,13 +91,52 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
       </Card>
     );
   }
-  if (isError) {
-    const gone = error instanceof ApiError && error.status === 404;
+  if (isError || !task) {
+    const gone = isTaskDeletedError(error);
+    const copy = getTaskErrorCopy(error, language);
     return (
       <ErrorState
-        title={gone ? t('taskGone', 'This task is gone.') : t('couldNotLoadTask', 'Couldn’t load this task.')}
-        message={gone ? t('taskGoneMsg', 'It may have been deleted.') : undefined}
-        onRetry={gone ? onClose : () => void refetch()}
+        title={copy.title}
+        message={copy.message}
+        onRetry={gone ? undefined : () => void refetch()}
+        action={
+          gone ? (
+            <Button onClick={onClose} data-testid="close-deleted-detail">
+              {t('close', 'Close')}
+            </Button>
+          ) : undefined
+        }
+      />
+    );
+  }
+
+  if (staleDetected) {
+    return (
+      <ErrorState
+        title={language === 'fa' ? 'نسخه قدیمی وظیفه' : 'Outdated task version'}
+        message={
+          language === 'fa'
+            ? 'این وظیفه ویرایش شده است. امکان مشاهده یا انجام عملیات روی نسخه قبلی وجود ندارد.'
+            : 'This task was edited to a newer version. Previous versions cannot be viewed or modified.'
+        }
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button
+              variant="primary"
+              onClick={() => {
+                loadedRef.current = null;
+                localUpdatedAtRef.current = null;
+                setStaleDetected(false);
+                nav(location.pathname + location.search, { replace: true, state: null });
+                void refetch();
+              }}
+              data-testid="load-latest-detail"
+            >
+              {language === 'fa' ? 'بارگذاری آخرین نسخه' : 'Load latest version'}
+            </Button>
+            <Button onClick={onClose}>{t('close', 'Close')}</Button>
+          </div>
+        }
       />
     );
   }

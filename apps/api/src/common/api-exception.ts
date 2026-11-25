@@ -21,6 +21,14 @@ export class ApiException extends HttpException {
   static notFound(message = 'We couldn’t find that.') {
     return new ApiException(HttpStatus.NOT_FOUND, 'NOT_FOUND', message);
   }
+  static taskDeleted(message = 'This task has been deleted and is no longer accessible.') {
+    return new ApiException(HttpStatus.NOT_FOUND, 'TASK_DELETED', message);
+  }
+  static staleTask(
+    message = 'This task has been edited since you last loaded it. Refresh to see the latest version.',
+  ) {
+    return new ApiException(HttpStatus.CONFLICT, 'STALE_TASK', message);
+  }
   static conflict(message: string, code: ErrorCode = 'CONFLICT') {
     return new ApiException(HttpStatus.CONFLICT, code, message);
   }

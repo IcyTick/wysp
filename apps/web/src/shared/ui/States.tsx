@@ -38,11 +38,13 @@ export function ErrorState({
   title,
   message,
   onRetry,
+  action,
   className,
 }: {
   title?: string;
   message?: string;
   onRetry?: () => void;
+  action?: ReactNode;
   className?: string;
 }) {
   const { t } = useT();
@@ -55,10 +57,15 @@ export function ErrorState({
       <Icon name="warning" size="lg" className="text-amber" />
       <h2 className="text-title text-ink mt-3 font-normal">{resolvedTitle}</h2>
       <p className="text-body text-ink-muted mt-2">{resolvedMessage}</p>
-      {onRetry ? (
-        <Button className="mt-5" leadingIcon="retry" onClick={onRetry}>
-          {t('retry', 'Retry')}
-        </Button>
+      {onRetry || action ? (
+        <div className="mt-5 flex flex-wrap gap-3">
+          {onRetry ? (
+            <Button leadingIcon="retry" onClick={onRetry}>
+              {t('retry', 'Retry')}
+            </Button>
+          ) : null}
+          {action}
+        </div>
       ) : null}
     </Card>
   );

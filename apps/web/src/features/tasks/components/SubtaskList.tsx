@@ -6,6 +6,7 @@ import { cn } from '@/shared/lib/cn';
 import { toPersianDigits } from '@/shared/lib/dates';
 import { useT } from '@/shared/lib/i18n';
 import { Checkbox, IconButton, Progress, useToast } from '@/shared/ui';
+import { getTaskErrorCopy, isTaskDeletedError, isTaskStaleError } from '../lib/task-errors';
 import { useSubtaskMutations } from '../hooks/queries';
 import { subtaskProgress } from '../lib/display';
 
@@ -24,7 +25,12 @@ export function SubtaskList({
   const toast = useToast();
   const [title, setTitle] = useState('');
   const { done, total } = subtaskProgress(task);
-  const fail = (what: string) => (e: unknown) =>
+  const fail = (what: string) => (e: unknown) => {
+    if (isTaskDeletedError(e) || isTaskStaleError(e)) {
+      const copy = getTaskErrorCopy(e, lang);
+      toast.show({ tone: 'error', title: copy.title, description: copy.message });
+      return;
+    }
     toast.show({
       tone: 'error',
       title: what,
@@ -35,14 +41,18 @@ export function SubtaskList({
             ? 'لطفاً دوباره تلاش کنید.'
             : 'Please try again.',
     });
+  };
 
   const add = () => {
     const t = title.trim();
     if (!t) return;
-    m.add.mutate(t, {
-      onSuccess: () => setTitle(''),
-      onError: fail(lang === 'fa' ? 'افزودن مرحله انجام نشد' : 'Couldn’t add the step'),
-    });
+    m.add.mutate(
+      { title: t, expectedUpdatedAt: task.updatedAt },
+      {
+        onSuccess: () => setTitle(''),
+        onError: fail(lang === 'fa' ? 'افزودن مرحله انجام نشد' : 'Couldn’t add the step'),
+      },
+    );
   };
 
   return (
@@ -70,7 +80,7 @@ export function SubtaskList({
               disabled={!canTick}
               onChange={(e) =>
                 m.update.mutate(
-                  { id: s.id, done: e.target.checked },
+                  { id: s.id, done: e.target.checked, expectedUpdatedAt: task.updatedAt },
                   {
                     onError: fail(
                       lang === 'fa' ? 'به‌روزرسانی مرحله انجام نشد' : 'Couldn’t update the step',
@@ -91,11 +101,14 @@ export function SubtaskList({
                 tooltip={false}
                 className="size-8"
                 onClick={() =>
-                  m.remove.mutate(s.id, {
-                    onError: fail(
-                      lang === 'fa' ? 'حذف مرحله انجام نشد' : 'Couldn’t delete the step',
-                    ),
-                  })
+                  m.remove.mutate(
+                    { id: s.id, expectedUpdatedAt: task.updatedAt },
+                    {
+                      onError: fail(
+                        lang === 'fa' ? 'حذف مرحله انجام نشد' : 'Couldn’t delete the step',
+                      ),
+                    },
+                  )
                 }
               />
             ) : null}

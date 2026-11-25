@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import type { TaskDto } from '@wysp/shared';
 import { PageContainer, PageHeader } from '@/layouts';
@@ -17,12 +17,14 @@ import {
   valuesFromTask,
 } from '../components/TaskForm';
 import {
+  subscribeLocalTaskUpdates,
   useCreateTask,
   useDeleteTask,
   useTask,
   useUndeleteTask,
   useUpdateTask,
 } from '../hooks/queries';
+import { getTaskErrorCopy, isTaskDeletedError, isTaskStaleError } from '../lib/task-errors';
 
 /** Only same-app paths are honoured for ?from= (no open redirects). */
 const safeFrom = (from: string | null) =>
@@ -177,7 +179,10 @@ export function EditTaskPage() {
   const nav = useNavigate();
   const toast = useToast();
 
-  const stateFrom = (location.state as { from?: string } | null)?.from;
+  const stateFrom = (location.state as { from?: string; expectedUpdatedAt?: string } | null)?.from;
+  const expectedUpdatedAt = (
+    location.state as { from?: string; expectedUpdatedAt?: string } | null
+  )?.expectedUpdatedAt;
   const fromParam = sp.get('from') ?? stateFrom ?? null;
   const from = safeFrom(fromParam);
   const hasHistory = typeof window !== 'undefined' && (window.history.state?.idx ?? 0) > 0;
@@ -204,7 +209,52 @@ export function EditTaskPage() {
   const remove = useDeleteTask();
   const undelete = useUndeleteTask();
   const [confirm, setConfirm] = useState(false);
+  const [staleConflict, setStaleConflict] = useState(false);
   const leaving = useRef(false);
+  const loadedRef = useRef<{ id: string; updatedAt: string } | null>(null);
+  const localUpdatedAtRef = useRef<string | null>(null);
+  const submittingSaveRef = useRef(false);
+
+  useEffect(() => {
+    loadedRef.current = null;
+    localUpdatedAtRef.current = null;
+    setStaleConflict(false);
+  }, [taskId]);
+
+  useEffect(
+    () =>
+      subscribeLocalTaskUpdates((updated) => {
+        if (updated.id === taskId && !submittingSaveRef.current) {
+          localUpdatedAtRef.current = updated.updatedAt;
+          loadedRef.current = { id: updated.id, updatedAt: updated.updatedAt };
+        }
+      }),
+    [taskId],
+  );
+
+  useEffect(() => {
+    if (!task) return;
+    if (
+      expectedUpdatedAt &&
+      expectedUpdatedAt !== task.updatedAt &&
+      localUpdatedAtRef.current !== task.updatedAt &&
+      !submittingSaveRef.current
+    ) {
+      setStaleConflict(true);
+      return;
+    }
+    if (
+      loadedRef.current &&
+      loadedRef.current.id === task.id &&
+      loadedRef.current.updatedAt !== task.updatedAt &&
+      localUpdatedAtRef.current !== task.updatedAt &&
+      !submittingSaveRef.current
+    ) {
+      setStaleConflict(true);
+      return;
+    }
+    loadedRef.current = { id: task.id, updatedAt: task.updatedAt };
+  }, [task, expectedUpdatedAt]);
 
   if (isPending) {
     return (
@@ -217,33 +267,67 @@ export function EditTaskPage() {
     );
   }
   if (isError || !task) {
-    const gone = error instanceof ApiError && error.status === 404;
+    leaving.current = true;
+    const gone = isTaskDeletedError(error);
+    const copy = getTaskErrorCopy(error, lang);
     return (
       <PageContainer>
         <ErrorState
-          title={
-            gone
-              ? lang === 'fa'
-                ? 'وظیفه مورد نظر پیدا نشد.'
-                : 'We couldn’t find that task.'
-              : lang === 'fa'
-                ? 'بارگیری این وظیفه امکان‌پذیر نبود.'
-                : 'Couldn’t load this task.'
+          title={copy.title}
+          message={copy.message}
+          onRetry={gone ? undefined : () => void refetch()}
+          action={
+            gone ? (
+              <Button onClick={() => returnToPrevious(true)} data-testid="back-from-deleted-task">
+                {lang === 'fa'
+                  ? `بازگشت به ${getBackLabel(from, lang)}`
+                  : `Back to ${getBackLabel(from, lang)}`}
+              </Button>
+            ) : undefined
           }
-          message={
-            gone
-              ? lang === 'fa'
-                ? 'ممکن است حذف شده باشد.'
-                : 'It may have been deleted.'
-              : undefined
-          }
-          onRetry={gone ? () => returnToPrevious() : () => void refetch()}
         />
-        {gone ? (
-          <Button className="mt-4" onClick={() => returnToPrevious()}>
-            {lang === 'fa' ? `بازگشت به ${getBackLabel(from, lang)}` : `Back to ${getBackLabel(from, lang)}`}
-          </Button>
-        ) : null}
+      </PageContainer>
+    );
+  }
+
+  if (staleConflict) {
+    leaving.current = true;
+    return (
+      <PageContainer>
+        <ErrorState
+          title={lang === 'fa' ? 'نسخه قدیمی وظیفه' : 'Outdated task version'}
+          message={
+            lang === 'fa'
+              ? 'این وظیفه به نسخه جدیدتری ویرایش شده است. امکان دسترسی یا ویرایش نسخه قبلی وجود ندارد.'
+              : 'This task has been edited to a newer version. You cannot access or edit a previous version.'
+          }
+          action={
+            <div className="flex flex-wrap justify-center gap-3">
+              <Button
+                variant="primary"
+                onClick={() => {
+                  leaving.current = false;
+                  loadedRef.current = null;
+                  localUpdatedAtRef.current = null;
+                  setStaleConflict(false);
+                  nav(location.pathname + location.search, {
+                    replace: true,
+                    state: fromParam ? { from: fromParam } : null,
+                  });
+                  void refetch();
+                }}
+                data-testid="load-latest-edit"
+              >
+                {lang === 'fa' ? 'بارگذاری آخرین نسخه' : 'Load latest version'}
+              </Button>
+              <Button onClick={() => returnToPrevious(true)}>
+                {lang === 'fa'
+                  ? `بازگشت به ${getBackLabel(from, lang)}`
+                  : `Back to ${getBackLabel(from, lang)}`}
+              </Button>
+            </div>
+          }
+        />
       </PageContainer>
     );
   }
@@ -278,7 +362,27 @@ export function EditTaskPage() {
           onDelete={() => setConfirm(true)}
           bypassRef={leaving}
           onSubmit={async (v) => {
-            await update.mutateAsync({ id: task.id, input: toInput(v) });
+            submittingSaveRef.current = true;
+            try {
+              const savedTask = await update.mutateAsync({
+                id: task.id,
+                input: { ...toInput(v), expectedUpdatedAt: task.updatedAt },
+              });
+              localUpdatedAtRef.current = savedTask.updatedAt;
+              loadedRef.current = { id: savedTask.id, updatedAt: savedTask.updatedAt };
+            } catch (err) {
+              if (isTaskDeletedError(err)) {
+                leaving.current = true;
+                void refetch();
+              } else if (isTaskStaleError(err)) {
+                leaving.current = true;
+                setStaleConflict(true);
+                void refetch();
+              }
+              throw err;
+            } finally {
+              submittingSaveRef.current = false;
+            }
             return () => {
               toast.show({
                 title: lang === 'fa' ? 'تغییرات ذخیره شد' : 'Changes saved',
@@ -297,29 +401,52 @@ export function EditTaskPage() {
         open={confirm}
         onClose={() => setConfirm(false)}
         onConfirm={() =>
-          remove.mutate(task.id, {
-            onSuccess: () => {
-              toast.show({
-                title: lang === 'fa' ? 'وظیفه حذف شد' : 'Task deleted',
-                description:
-                  lang === 'fa'
-                    ? `وظیفه «${task.title}» حذف شد.`
-                    : `${task.title} was removed.`,
-                action: {
-                  label: lang === 'fa' ? 'واگرد' : 'Undo',
-                  onClick: () => undelete.mutate(task.id),
-                },
-              });
-              leaving.current = true;
-              returnToPrevious(true);
+          remove.mutate(
+            { id: task.id, expectedUpdatedAt: task.updatedAt },
+            {
+              onSuccess: () => {
+                toast.show({
+                  title: lang === 'fa' ? 'وظیفه حذف شد' : 'Task deleted',
+                  description:
+                    lang === 'fa'
+                      ? `وظیفه «${task.title}» حذف شد.`
+                      : `${task.title} was removed.`,
+                  action: {
+                    label: lang === 'fa' ? 'واگرد' : 'Undo',
+                    onClick: () => undelete.mutate(task.id),
+                  },
+                });
+                leaving.current = true;
+                returnToPrevious(true);
+              },
+              onError: (e) => {
+                const copy = getTaskErrorCopy(e, lang);
+                if (isTaskDeletedError(e)) {
+                  leaving.current = true;
+                  void refetch();
+                } else if (isTaskStaleError(e)) {
+                  leaving.current = true;
+                  setStaleConflict(true);
+                  void refetch();
+                }
+                toast.show({
+                  tone: 'error',
+                  title:
+                    isTaskDeletedError(e) || isTaskStaleError(e)
+                      ? copy.title
+                      : lang === 'fa'
+                        ? 'حذف وظیفه ناموفق بود'
+                        : 'Couldn’t delete the task',
+                  description:
+                    isTaskDeletedError(e) || isTaskStaleError(e)
+                      ? copy.message
+                      : e instanceof ApiError
+                        ? e.message
+                        : undefined,
+                });
+              },
             },
-            onError: (e) =>
-              toast.show({
-                tone: 'error',
-                title: lang === 'fa' ? 'حذف وظیفه ناموفق بود' : 'Couldn’t delete the task',
-                description: e instanceof ApiError ? e.message : undefined,
-              }),
-          })
+          )
         }
       />
     </PageContainer>
