@@ -1,19 +1,17 @@
 import { useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router';
-import type { Priority, TaskDto, TaskStatus } from '@wysp/shared';
+import type { TaskDto, TaskStatus } from '@wysp/shared';
 import { ApiError } from '@/shared/api/client';
-import { addDays, formatMedium, fromISO } from '@/shared/lib/dates';
 import { useT } from '@/shared/lib/i18n';
 import { useToast } from '@/shared/ui';
 import { getTaskErrorCopy, isTaskDeletedError, isTaskStaleError } from '../lib/task-errors';
-import { useDeleteTask, useSetDone, useUndeleteTask, useUpdateTask } from './queries';
+import { useDeleteTask, useSetDone, useUpdateTask } from './queries';
 import { useOpenTask } from './useOpenTask';
 
 const reason = (e: unknown) => (e instanceof ApiError ? e.message : 'Please try again.');
 
 /**
- * Every row/panel/menu action in one place: calls the API, shows the success toast with Undo (or the
- * error toast), and lets the cache refresh. UI components never talk to the API directly.
+ * Row/panel actions for v0.2: add/edit/delete/status only, with Undo unavailable.
  */
 export function useTaskActions() {
   const toast = useToast();
@@ -23,7 +21,6 @@ export function useTaskActions() {
   const setDone = useSetDone();
   const update = useUpdateTask();
   const remove = useDeleteTask();
-  const undelete = useUndeleteTask();
 
   const fail = useCallback(
     (fallbackTitle: string, taskId?: string) => (e: unknown) => {
@@ -46,33 +43,28 @@ export function useTaskActions() {
       setDone.mutate(
         { id: task.id, done, expectedUpdatedAt: task.updatedAt },
         {
-          onSuccess: (updated) =>
+          onSuccess: () =>
             toast.show({
-              title: done ? `${task.title} completed` : `${task.title} restored`,
-              description: done ? 'A little progress, saved.' : 'Moved back to To Do.',
-              action: {
-                label: 'Undo',
-                onClick: () =>
-                  setDone.mutate(
-                    { id: task.id, done: !done, expectedUpdatedAt: updated.updatedAt },
-                    { onError: fail('Couldn’t undo', task.id) },
-                  ),
-              },
+              title: done
+                ? lang === 'fa'
+                  ? `«${task.title}» تکمیل شد`
+                  : `${task.title} completed`
+                : lang === 'fa'
+                  ? `«${task.title}» بازگردانی شد`
+                  : `${task.title} restored`,
+              description: done
+                ? lang === 'fa'
+                  ? 'تغییرات ذخیره شد.'
+                  : 'Progress saved.'
+                : lang === 'fa'
+                  ? 'به حالت در انتظار بازگشت.'
+                  : 'Moved back to To Do.',
             }),
           onError: fail(done ? 'Couldn’t complete the task' : 'Couldn’t restore the task', task.id),
         },
       );
     },
-    [setDone, toast, fail],
-  );
-
-  const setPriority = useCallback(
-    (task: Pick<TaskDto, 'id' | 'updatedAt'>, priority: Priority) =>
-      update.mutate(
-        { id: task.id, input: { priority, expectedUpdatedAt: task.updatedAt } },
-        { onError: fail('Couldn’t change the priority', task.id) },
-      ),
-    [update, fail],
+    [setDone, toast, fail, lang],
   );
 
   const setStatus = useCallback(
@@ -96,19 +88,15 @@ export function useTaskActions() {
             }
             after?.();
             toast.show({
-              title: 'Task deleted',
-              description: `${task.title} was removed.`,
-              action: {
-                label: 'Undo',
-                onClick: () =>
-                  undelete.mutate(task.id, { onError: fail('Couldn’t restore the task', task.id) }),
-              },
+              title: lang === 'fa' ? 'وظیفه حذف شد' : 'Task deleted',
+              description:
+                lang === 'fa' ? `وظیفه «${task.title}» حذف شد.` : `${task.title} was removed.`,
             });
           },
           onError: fail('Couldn’t delete the task', task.id),
         },
       ),
-    [remove, openTaskId, closeOpenTask, toast, undelete, fail],
+    [remove, openTaskId, closeOpenTask, toast, fail, lang],
   );
 
   const edit = useCallback(
@@ -117,68 +105,16 @@ export function useTaskActions() {
     [nav],
   );
 
-  const rescheduleTask = useCallback(
-    (
-      task: Pick<TaskDto, 'id' | 'title' | 'startDate' | 'dueDate' | 'updatedAt'>,
-      targetDate: string,
-    ) => {
-      let input: { startDate?: string | null; dueDate?: string | null; expectedUpdatedAt?: string } =
-        { expectedUpdatedAt: task.updatedAt };
-      if (task.startDate && task.dueDate) {
-        const startMs = fromISO(task.startDate).getTime();
-        const dueMs = fromISO(task.dueDate).getTime();
-        const diffDays = Math.max(0, Math.round((dueMs - startMs) / 86400000));
-        const newDue = addDays(targetDate, diffDays);
-        input = { ...input, startDate: targetDate, dueDate: newDue };
-      } else if (task.startDate) {
-        input = { ...input, startDate: targetDate };
-      } else {
-        input = { ...input, dueDate: targetDate };
-      }
-      const prevStartDate = task.startDate;
-      const prevDueDate = task.dueDate;
-      update.mutate(
-        { id: task.id, input },
-        {
-          onSuccess: (updated) =>
-            toast.show({
-              title: 'Task rescheduled',
-              description: `${task.title} moved to ${formatMedium(targetDate)}.`,
-              action: {
-                label: 'Undo',
-                onClick: () =>
-                  update.mutate(
-                    {
-                      id: task.id,
-                      input: {
-                        startDate: prevStartDate,
-                        dueDate: prevDueDate,
-                        expectedUpdatedAt: updated.updatedAt,
-                      },
-                    },
-                    { onError: fail('Couldn’t undo reschedule', task.id) },
-                  ),
-              },
-            }),
-          onError: fail('Couldn’t reschedule task', task.id),
-        },
-      );
-    },
-    [update, toast, fail],
-  );
-
   const isBusy = setDone.isPending || update.isPending || remove.isPending;
 
   return useMemo(
     () => ({
       toggleDone,
-      setPriority,
       setStatus,
       deleteTask,
-      rescheduleTask,
       edit,
       busy: isBusy,
     }),
-    [toggleDone, setPriority, setStatus, deleteTask, rescheduleTask, edit, isBusy],
+    [toggleDone, setStatus, deleteTask, edit, isBusy],
   );
 }

@@ -88,10 +88,9 @@ describe('guest mode & local device storage', () => {
     assert.strictEqual(getGuestSettings().reduceMotion, true);
   });
 
-  it('initializes default starter tasks and projects', () => {
+  it('initializes default starter tasks for today, upcoming, and completed', () => {
     const data = initGuestData();
-    assert.ok(data.tasks.length >= 2);
-    assert.ok(data.projects.length >= 1);
+    assert.ok(data.tasks.length >= 3);
 
     const taskList = listGuestTasks({});
     assert.strictEqual(taskList.total, data.tasks.length);
@@ -132,7 +131,7 @@ describe('guest mode & local device storage', () => {
     assert.strictEqual(restored.status, 'TODO');
     assert.strictEqual(restored.completedAt, null);
 
-    // Delete task and undelete
+    // Delete task and confirm undo/undelete is unavailable
     removeGuestTask(created.id);
     assert.throws(
       () => getGuestTask(created.id),
@@ -150,32 +149,33 @@ describe('guest mode & local device storage', () => {
       () => removeGuestTask(created.id),
       (err: any) => err.status === 404 && err.code === 'TASK_DELETED',
     );
-
-    const undeleted = undeleteGuestTask(created.id);
-    assert.strictEqual(undeleted.id, created.id);
-    assert.strictEqual(getGuestTask(created.id).title, 'Review local guest storage (updated)');
+    assert.throws(
+      () => undeleteGuestTask(created.id),
+      (err: any) => err.status === 403 && err.code === 'FORBIDDEN',
+    );
 
     // Reject actions on previous version of an edited task
-    const v1 = getGuestTask(created.id);
-    const v2 = updateGuestTask(created.id, {
+    const another = createGuestTask({ title: 'Editable task' });
+    const v1 = getGuestTask(another.id);
+    const v2 = updateGuestTask(another.id, {
       title: 'Version 2',
       expectedUpdatedAt: v1.updatedAt,
     });
     assert.notStrictEqual(v2.updatedAt, v1.updatedAt);
     assert.throws(
       () =>
-        updateGuestTask(created.id, {
+        updateGuestTask(another.id, {
           title: 'Stale edit',
           expectedUpdatedAt: v1.updatedAt,
         }),
       (err: any) => err.status === 409 && err.code === 'STALE_TASK',
     );
     assert.throws(
-      () => completeGuestTask(created.id, v1.updatedAt),
+      () => completeGuestTask(another.id, v1.updatedAt),
       (err: any) => err.status === 409 && err.code === 'STALE_TASK',
     );
     assert.throws(
-      () => removeGuestTask(created.id, v1.updatedAt),
+      () => removeGuestTask(another.id, v1.updatedAt),
       (err: any) => err.status === 409 && err.code === 'STALE_TASK',
     );
   });

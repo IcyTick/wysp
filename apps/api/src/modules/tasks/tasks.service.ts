@@ -23,8 +23,6 @@ import type {
 import { buildTaskOrderBy, buildTaskWhere } from './task-query';
 import { taskInclude, toTaskDto } from './task.mapper';
 
-const UNDELETE_WINDOW_MS = 7 * 86_400_000;
-
 const nextUpdatedAt = (prev?: Date | null) =>
   new Date(Math.max(Date.now(), (prev?.getTime() ?? 0) + 1));
 
@@ -335,25 +333,9 @@ export class TasksService {
     });
   }
 
-  /** "Undo" for delete. Possible for 7 days (a scheduled purge removes older rows later). */
-  async undelete(user: SessionUser, id: string): Promise<TaskDto> {
-    const task = await this.prisma.task.findFirst({
-      where: { id },
-      select: { id: true, groupId: true, deletedAt: true, updatedAt: true },
-    });
-    if (!task) throw ApiException.notFound();
-    const m = await this.access.require(user.id, task.groupId);
-    if (!canDeleteTask(m))
-      throw ApiException.forbidden('Only group admins can restore deleted tasks.');
-    if (task.deletedAt) {
-      if (Date.now() - task.deletedAt.getTime() > UNDELETE_WINDOW_MS)
-        throw ApiException.notFound('This task can no longer be restored.');
-      await this.prisma.task.update({
-        where: { id },
-        data: { deletedAt: null, updatedAt: nextUpdatedAt(task.updatedAt) },
-      });
-    }
-    return this.load(id);
+  /** Undo is unavailable in v0.2. */
+  async undelete(_user: SessionUser, _id: string): Promise<TaskDto> {
+    throw ApiException.forbidden('Undo is unavailable in this version.');
   }
 
   // ───────────────────────────── subtasks ─────────────────────────────

@@ -4,28 +4,23 @@ import { PageContainer, PageHeader, SplitLayout } from '@/layouts';
 import { formatShort } from '@/shared/lib/dates';
 import { Button, EmptyState, ErrorState, ListSkeleton } from '@/shared/ui';
 import { useT } from '@/shared/lib/i18n';
-import { BatchActionBar } from '../components/BatchActionBar';
 import { TaskDetailPanel } from '../components/TaskDetailPanel';
-import { TaskFilterBar } from '../components/TaskFilterBar';
 import { TaskRow } from '../components/TaskRow';
 import { TaskSection } from '../components/TaskSection';
 import { useTaskList } from '../hooks/queries';
-import { useBatchSelection } from '../hooks/useBatchSelection';
 import { useOpenTask, useToday } from '../hooks/useOpenTask';
 import { useTaskActions } from '../hooks/useTaskActions';
 import { isDone } from '../lib/display';
-import { useTaskFilters } from '../lib/filters';
 
-/** Overdue + due today (+ completed today), with the details you need. */
+/** Overdue + due today (+ completed today), listing representative tasks without sorting/filtering. */
 export function TodayPage() {
   const today = useToday();
   const nav = useNavigate();
   const actions = useTaskActions();
   const { t, language } = useT();
   const { taskId, open, close } = useOpenTask();
-  const { filters, set, reset, isActive, query } = useTaskFilters({ sort: 'due', order: 'asc' });
 
-  const base = { ...query, today, pageSize: 100 };
+  const base = { today, pageSize: 100 };
   const overdue = useTaskList({ ...base, due: 'overdue' });
   const dueToday = useTaskList({ ...base, due: 'today' });
   const pending = overdue.isPending || dueToday.isPending;
@@ -40,12 +35,6 @@ export function TodayPage() {
   );
   const addTask = () => nav(`/tasks/new?due=${today}&from=${currentFrom}`);
 
-  const allTasks = useMemo(
-    () => [...overdue.items, ...dueToday.items],
-    [overdue.items, dueToday.items],
-  );
-  const batch = useBatchSelection(allTasks);
-
   const row = (t: (typeof overdue.items)[number]) => (
     <TaskRow
       key={t.id}
@@ -55,10 +44,6 @@ export function TodayPage() {
       selected={t.id === taskId}
       onOpen={open}
       actions={actions}
-      isBatchSelected={batch.selectedIds.has(t.id)}
-      onToggleBatchSelect={batch.toggleSelect}
-      onStartBatchSelect={batch.startSelectionWith}
-      selectionMode={batch.selectionMode}
     />
   );
 
@@ -74,24 +59,6 @@ export function TodayPage() {
         }
       />
       <div className="mt-8">
-        <TaskFilterBar
-          filters={filters}
-          set={set}
-          reset={reset}
-          isActive={isActive}
-          total={overdue.total + dueToday.total}
-          show={{ status: true }}
-          compact
-          selectionProps={{
-            selectionMode: batch.selectionMode,
-            onToggleSelectionMode: batch.toggleSelectionMode,
-            isAllSelected: batch.isAllSelected,
-            onToggleSelectAll: batch.toggleSelectAll,
-            selectedCount: batch.selectedCount,
-          }}
-        />
-      </div>
-      <div className="mt-6">
         <SplitLayout
           panelOpen={!!taskId}
           onClosePanel={close}
@@ -108,25 +75,16 @@ export function TodayPage() {
               }}
             />
           ) : empty ? (
-            isActive ? (
-              <EmptyState
-                title={t('emptyFiltersTitle', 'Nothing matches those filters.')}
-                action={<Button onClick={reset}>{t('clearFilters', 'Clear filters')}</Button>}
-              >
-                {t('emptyFiltersMsg', 'Try a different search or clear the filters to see tasks.')}
-              </EmptyState>
-            ) : (
-              <EmptyState
-                title={t('emptyTodayTitle', 'A little room to breathe.')}
-                action={
-                  <Button variant="primary" leadingIcon="add" onClick={addTask}>
-                    {t('addFirstTask', 'Add your first task')}
-                  </Button>
-                }
-              >
-                {t('emptyTodayMsg', 'No tasks due today. Capture a thought when it comes, and find its next step later.')}
-              </EmptyState>
-            )
+            <EmptyState
+              title={t('emptyTodayTitle', 'A little room to breathe.')}
+              action={
+                <Button variant="primary" leadingIcon="add" onClick={addTask}>
+                  {t('addFirstTask', 'Add your first task')}
+                </Button>
+              }
+            >
+              {t('emptyTodayMsg', 'No tasks due today. Capture a thought when it comes, and find its next step later.')}
+            </EmptyState>
           ) : (
             <>
               {overdue.items.length ? (
@@ -164,7 +122,6 @@ export function TodayPage() {
           )}
         </SplitLayout>
       </div>
-      <BatchActionBar selectedTasks={batch.selectedItems} onClearSelection={batch.clearSelection} />
     </PageContainer>
   );
 }

@@ -30,7 +30,6 @@ export const tasksApi = {
     ),
   remove: (id: string, expectedUpdatedAt?: string) =>
     del(`/v1/tasks/${id}${toSearch({ expectedUpdatedAt })}`),
-  undelete: (id: string) => post<TaskDto>(`/v1/tasks/${id}/undelete`),
   addSubtask: (id: string, title: string, expectedUpdatedAt?: string) =>
     post<TaskDto>(`/v1/tasks/${id}/subtasks`, {
       title,

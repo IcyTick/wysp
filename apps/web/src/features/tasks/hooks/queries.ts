@@ -167,10 +167,6 @@ export function useDeleteTask() {
     },
   });
 }
-export function useUndeleteTask() {
-  const after = useAfterWrite();
-  return useMutation({ mutationFn: (id: string) => tasksApi.undelete(id), onSuccess: after });
-}
 export function useSubtaskMutations(taskId: string) {
   const after = useAfterWrite();
   const qc = useQueryClient();

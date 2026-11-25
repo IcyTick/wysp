@@ -115,10 +115,6 @@ export function InboxPage() {
                     selected={t.id === taskId}
                     onOpen={open}
                     actions={actions}
-                    isBatchSelected={batch.selectedIds.has(t.id)}
-                    onToggleBatchSelect={batch.toggleSelect}
-                    onStartBatchSelect={batch.startSelectionWith}
-                    selectionMode={batch.selectionMode}
                   />
                 ))}
               </ul>

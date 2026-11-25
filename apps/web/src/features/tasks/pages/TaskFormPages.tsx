@@ -1,39 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
-import type { TaskDto } from '@wysp/shared';
 import { PageContainer, PageHeader } from '@/layouts';
 import { ApiError } from '@/shared/api/client';
 import { formatShort } from '@/shared/lib/dates';
 import { useT } from '@/shared/lib/i18n';
 import { Button, ErrorState, Icon, Skeleton, useToast } from '@/shared/ui';
-import { useUser } from '@/features/auth/api/session';
-import { useGroup } from '@/features/groups/hooks/queries';
 import { ConfirmDeleteDialog } from '../components/ConfirmDeleteDialog';
-import {
-  TaskForm,
-  emptyValues,
-  generateRepeatingInstances,
-  toInput,
-  valuesFromTask,
-} from '../components/TaskForm';
-import {
-  subscribeLocalTaskUpdates,
-  useCreateTask,
-  useDeleteTask,
-  useTask,
-  useUndeleteTask,
-  useUpdateTask,
-} from '../hooks/queries';
+import { TaskForm, emptyValues, toInput, valuesFromTask } from '../components/TaskForm';
+import { useCreateTask, useDeleteTask, useTask, useUpdateTask } from '../hooks/queries';
 import { getTaskErrorCopy, isTaskDeletedError, isTaskStaleError } from '../lib/task-errors';
 
-/** Only same-app paths are honoured for ?from= (no open redirects). */
+/** Only same-app paths in v0.2 are honoured for ?from=. */
 const safeFrom = (from: string | null) =>
-  from && from.startsWith('/') && !from.startsWith('//') ? from : '/today';
+  from &&
+  (from.startsWith('/today') ||
+    from.startsWith('/upcoming') ||
+    from.startsWith('/completed') ||
+    from.startsWith('/settings'))
+    ? from
+    : '/today';
+
 const getBackLabel = (from: string, lang: string) => {
-  if (from.startsWith('/inbox')) return lang === 'fa' ? 'صندوق ورودی' : 'Inbox';
   if (from.startsWith('/upcoming')) return lang === 'fa' ? 'آینده' : 'Upcoming';
-  if (from.startsWith('/projects')) return lang === 'fa' ? 'پروژه‌ها' : 'Projects';
-  if (from.startsWith('/groups')) return lang === 'fa' ? 'گروه‌ها' : 'Groups';
+  if (from.startsWith('/completed')) return lang === 'fa' ? 'تکمیل‌شده' : 'Completed';
+  if (from.startsWith('/settings')) return lang === 'fa' ? 'تنظیمات' : 'Settings';
   return lang === 'fa' ? 'امروز' : 'Today';
 };
 
@@ -56,8 +46,6 @@ export function AddTaskPage() {
   const nav = useNavigate();
   const toast = useToast();
   const create = useCreateTask();
-  const remove = useDeleteTask();
-  const undelete = useUndeleteTask();
 
   const stateFrom = (location.state as { from?: string } | null)?.from;
   const fromParam = sp.get('from') ?? stateFrom ?? null;
@@ -77,10 +65,6 @@ export function AddTaskPage() {
   const due = sp.get('due') ?? '';
   const start = sp.get('start') ?? '';
   const date = sp.get('date') ?? '';
-  const groupId = sp.get('groupId') ?? undefined;
-  const group = useGroup(groupId);
-  const members =
-    group.data?.role === 'ADMIN' && !group.data.isPersonal ? group.data.members : undefined;
   const [initial] = useState(() =>
     emptyValues({
       startDate: /^\d{4}-\d{2}-\d{2}$/.test(start)
@@ -89,7 +73,6 @@ export function AddTaskPage() {
           ? date
           : '',
       dueDate: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '',
-      projectId: sp.get('project') ?? '',
     }),
   );
 
@@ -97,71 +80,30 @@ export function AddTaskPage() {
     <PageContainer className="md:max-w-3xl lg:max-w-4xl">
       <BackLink to={from} />
       <PageHeader
-        eyebrow={
-          lang === 'fa'
-            ? `وظیفه · ${group.data?.name ?? 'فضای کاری شخصی'}`
-            : `Task · ${group.data?.name ?? 'Personal workspace'}`
-        }
+        eyebrow={lang === 'fa' ? 'وظیفه' : 'Task'}
         title={t('tasks.add')}
         subtitle={
           lang === 'fa'
-            ? 'امروز یک وظیفه ثبت کنید، سپس مشخص کنید به کجا تعلق دارد.'
-            : 'Capture a task today, then choose where it belongs.'
+            ? 'یک وظیفه جدید با عنوان، توضیحات، بازه زمانی و وضعیت ثبت کنید.'
+            : 'Add a task with a title, description, start-end date-time, and status.'
         }
       />
       <div className="mt-8">
         <TaskForm
           mode="add"
-          groupId={groupId}
-          members={members}
           initial={initial}
           submitting={create.isPending}
           serverError={create.error}
           onCancel={() => returnToPrevious()}
-          onSubmit={async (v, repeatConfig) => {
-            if (repeatConfig?.enabled) {
-              const instances = generateRepeatingInstances(v, repeatConfig, lang);
-              const created: TaskDto[] = [];
-              for (const inst of instances) {
-                const createdTask = await create.mutateAsync({ ...toInput(inst), groupId });
-                created.push(createdTask);
-              }
-              return () => {
-                toast.show({
-                  title:
-                    lang === 'fa'
-                      ? `${created.length} وظیفه تکرارشونده ایجاد شد`
-                      : `${created.length} repeating tasks created`,
-                  description: `${created[0]?.title} through ${created[created.length - 1]?.title}`,
-                  action: {
-                    label: lang === 'fa' ? 'واگرد همه' : 'Undo all',
-                    onClick: () => {
-                      for (const t of created) {
-                        remove.mutate(t.id, { onError: () => undefined });
-                      }
-                    },
-                  },
-                });
-                returnToPrevious();
-              };
-            }
-            const task = await create.mutateAsync({ ...toInput(v), groupId });
+          onSubmit={async (v) => {
+            const task = await create.mutateAsync(toInput(v));
             return () => {
               toast.show({
                 title: lang === 'fa' ? 'وظیفه افزوده شد' : 'Task added',
-                description: [
-                  task.title,
-                  task.project?.name ?? (lang === 'fa' ? 'صندوق ورودی' : 'Inbox'),
-                  task.dueDate ? formatShort(task.dueDate, lang) : null,
-                ]
+                description: [task.title, task.dueDate ? formatShort(task.dueDate, lang) : null]
                   .filter(Boolean)
                   .join(' · '),
-                action: {
-                  label: lang === 'fa' ? 'واگرد' : 'Undo',
-                  onClick: () => remove.mutate(task.id, { onError: () => undefined }),
-                },
               });
-              void undelete;
               returnToPrevious();
             };
           }}
@@ -199,47 +141,21 @@ export function EditTaskPage() {
 
   const { data: task, isPending, isError, error, refetch } = useTask(taskId);
   const update = useUpdateTask();
-  const user = useUser();
-  const sharedGroup = task && task.groupId !== user.personalWorkspaceId ? task.groupId : null;
-  const taskGroup = useGroup(sharedGroup);
-  const editMembers =
-    taskGroup.data?.role === 'ADMIN' && !taskGroup.data.isPersonal
-      ? taskGroup.data.members
-      : undefined;
   const remove = useDeleteTask();
-  const undelete = useUndeleteTask();
   const [confirm, setConfirm] = useState(false);
   const [staleConflict, setStaleConflict] = useState(false);
   const leaving = useRef(false);
   const loadedRef = useRef<{ id: string; updatedAt: string } | null>(null);
-  const localUpdatedAtRef = useRef<string | null>(null);
   const submittingSaveRef = useRef(false);
 
   useEffect(() => {
     loadedRef.current = null;
-    localUpdatedAtRef.current = null;
     setStaleConflict(false);
   }, [taskId]);
 
-  useEffect(
-    () =>
-      subscribeLocalTaskUpdates((updated) => {
-        if (updated.id === taskId && !submittingSaveRef.current) {
-          localUpdatedAtRef.current = updated.updatedAt;
-          loadedRef.current = { id: updated.id, updatedAt: updated.updatedAt };
-        }
-      }),
-    [taskId],
-  );
-
   useEffect(() => {
     if (!task) return;
-    if (
-      expectedUpdatedAt &&
-      expectedUpdatedAt !== task.updatedAt &&
-      localUpdatedAtRef.current !== task.updatedAt &&
-      !submittingSaveRef.current
-    ) {
+    if (expectedUpdatedAt && expectedUpdatedAt !== task.updatedAt && !submittingSaveRef.current) {
       setStaleConflict(true);
       return;
     }
@@ -247,7 +163,6 @@ export function EditTaskPage() {
       loadedRef.current &&
       loadedRef.current.id === task.id &&
       loadedRef.current.updatedAt !== task.updatedAt &&
-      localUpdatedAtRef.current !== task.updatedAt &&
       !submittingSaveRef.current
     ) {
       setStaleConflict(true);
@@ -308,7 +223,6 @@ export function EditTaskPage() {
                 onClick={() => {
                   leaving.current = false;
                   loadedRef.current = null;
-                  localUpdatedAtRef.current = null;
                   setStaleConflict(false);
                   nav(location.pathname + location.search, {
                     replace: true,
@@ -336,11 +250,7 @@ export function EditTaskPage() {
     <PageContainer className="md:max-w-3xl lg:max-w-4xl">
       <BackLink to={from} />
       <PageHeader
-        eyebrow={
-          lang === 'fa'
-            ? `وظیفه · ${taskGroup.data?.name ?? 'جزئیات'}`
-            : `Task · ${taskGroup.data?.name ?? 'Details'}`
-        }
+        eyebrow={lang === 'fa' ? 'وظیفه · جزئیات' : 'Task · Details'}
         title={t('tasks.edit')}
         subtitle={
           lang === 'fa'
@@ -352,9 +262,6 @@ export function EditTaskPage() {
         <TaskForm
           key={task.updatedAt}
           mode="edit"
-          groupId={sharedGroup ?? undefined}
-          members={editMembers}
-          task={task}
           initial={valuesFromTask(task)}
           submitting={update.isPending}
           serverError={update.error}
@@ -368,7 +275,6 @@ export function EditTaskPage() {
                 id: task.id,
                 input: { ...toInput(v), expectedUpdatedAt: task.updatedAt },
               });
-              localUpdatedAtRef.current = savedTask.updatedAt;
               loadedRef.current = { id: savedTask.id, updatedAt: savedTask.updatedAt };
             } catch (err) {
               if (isTaskDeletedError(err)) {
@@ -411,10 +317,6 @@ export function EditTaskPage() {
                     lang === 'fa'
                       ? `وظیفه «${task.title}» حذف شد.`
                       : `${task.title} was removed.`,
-                  action: {
-                    label: lang === 'fa' ? 'واگرد' : 'Undo',
-                    onClick: () => undelete.mutate(task.id),
-                  },
                 });
                 leaving.current = true;
                 returnToPrevious(true);

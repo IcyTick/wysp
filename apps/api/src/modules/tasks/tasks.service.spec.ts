@@ -225,65 +225,10 @@ describe('TasksService', () => {
       );
     });
 
-    it('refuses to undelete a task if soft deleted more than 7 days ago', async () => {
-      const eightDaysAgo = new Date(Date.now() - 8 * 86_400_000);
-      const mockTask = {
-        id: 'task-old',
-        groupId: 'group-1',
-        creatorId: 'user-1',
-        assigneeId: null,
-        deletedAt: eightDaysAgo,
-      };
-      prisma.task.findFirst.mockResolvedValue(mockTask);
-
-      await expect(service.undelete(mockUser, 'task-old')).rejects.toThrow(ApiException);
-    });
-
-    it('undeletes a task deleted recently', async () => {
-      const yesterday = new Date(Date.now() - 86_400_000);
-      const mockTask = {
-        id: 'task-recent',
-        groupId: 'group-1',
-        creatorId: 'user-1',
-        assigneeId: null,
-        deletedAt: yesterday,
-      };
-      const mockRestored = {
-        id: 'task-recent',
-        groupId: 'group-1',
-        creatorId: 'user-1',
-        projectId: null,
-        project: null,
-        assigneeId: null,
-        assignee: null,
-        title: 'Restored Task',
-        description: null,
-        status: 'TODO',
-        priority: 'MEDIUM',
-        category: null,
-        startDate: null,
-        startTime: null,
-        dueDate: null,
-        dueTime: null,
-        tags: [],
-        subtasks: [],
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        completedAt: null,
-        deletedAt: null,
-      };
-      prisma.task.findFirst.mockResolvedValue(mockTask);
-      prisma.task.update.mockResolvedValue(mockRestored);
-      prisma.task.findFirstOrThrow.mockResolvedValue(mockRestored);
-
-      const res = await service.undelete(mockUser, 'task-recent');
-      expect(prisma.task.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: 'task-recent' },
-          data: expect.objectContaining({ deletedAt: null }),
-        }),
-      );
-      expect(res.id).toBe('task-recent');
+    it('rejects undelete because undo is unavailable in v0.2', async () => {
+      await expect(service.undelete(mockUser, 'task-recent')).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      });
     });
 
     it('rejects reading, updating, completing, or deleting a deleted task with TASK_DELETED', async () => {

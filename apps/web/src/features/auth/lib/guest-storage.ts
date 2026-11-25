@@ -28,7 +28,7 @@ import type {
   UserSettingsDto,
 } from '@wysp/shared';
 import { ApiError } from '../../../shared/api/errors.ts';
-import { localToday } from '../../../shared/lib/dates.ts';
+import { addDays, localToday } from '../../../shared/lib/dates.ts';
 
 const STORAGE_KEYS = {
   mode: 'wysp_guest_mode',
@@ -229,90 +229,36 @@ export function initGuestData(): { tasks: TaskDto[]; projects: ProjectDto[] } {
   })();
 
   const today = localToday();
+  const tomorrow = addDays(today, 1);
   const now = new Date().toISOString();
 
-  const initialProjects: ProjectDto[] = existingProjects ?? [
-    {
-      id: 'proj-personal',
-      groupId: 'guest-workspace',
-      name: isFa ? 'شخصی' : 'Personal',
-      description: isFa ? 'کارهای روزمره و اهداف شخصی.' : 'The everyday things that matter.',
-      color: 'AMBER',
-      status: 'ACTIVE',
-      taskCount: 2,
-      openTaskCount: 1,
-      doneCount: 1,
-      createdAt: now,
-      updatedAt: now,
-      createdBy: { id: 'guest-user', name: isFa ? 'مهمان' : 'Guest' },
-    },
-    {
-      id: 'proj-work',
-      groupId: 'guest-workspace',
-      name: isFa ? 'کار و پروژه‌ها' : 'Work & Projects',
-      description: isFa ? 'فضایی متمرکز برای برنامه‌ریزی پروژه‌ها.' : 'A focused space for work and projects.',
-      color: 'CYAN',
-      status: 'ACTIVE',
-      taskCount: 0,
-      openTaskCount: 0,
-      doneCount: 0,
-      createdAt: now,
-      updatedAt: now,
-      createdBy: { id: 'guest-user', name: isFa ? 'مهمان' : 'Guest' },
-    },
-  ];
+  const initialProjects: ProjectDto[] = existingProjects ?? [];
 
   const initialTasks: TaskDto[] = existingTasks ?? [
     {
       id: 'gt-1',
       groupId: 'guest-workspace',
-      projectId: 'proj-personal',
-      project: {
-        id: 'proj-personal',
-        name: isFa ? 'شخصی' : 'Personal',
-        color: 'AMBER',
-        status: 'ACTIVE',
-      },
+      projectId: null,
+      project: null,
       creatorId: 'guest-user',
       assigneeId: null,
       assignee: null,
-      title: isFa ? 'به وایسپ خوش آمدید' : 'Welcome to WYSP',
+      title: isFa ? 'برنامه‌ریزی وظایف امروز' : 'Plan today’s priorities',
       description: isFa
-        ? 'افکار خود را به محض شکل‌گیری ثبت کنید و روز خود را با آرامش برنامه‌ریزی کنید. کارهای شما در حالت مهمان روی این دستگاه ذخیره می‌شوند.'
-        : 'Capture thoughts before they slip away and plan your day with calm focus. Your work in guest mode stays on this device.',
-      status: 'TODO',
-      priority: 'HIGH',
+        ? 'این یک وظیفه نمونه برای امروز است. می‌توانید آن را ویرایش یا حذف کنید.'
+        : 'A representative task for today. You can view, edit, complete, or delete it.',
+      status: 'IN_PROGRESS',
+      priority: 'MEDIUM',
       startDate: today,
-      startTime: null,
+      startTime: '09:00',
       dueDate: today,
-      dueTime: '10:00',
-      category: isFa ? 'شروع' : 'Getting started',
+      dueTime: '17:00',
+      category: null,
       completedAt: null,
       createdAt: now,
       updatedAt: now,
-      subtasks: [
-        {
-          id: 'gsub-1',
-          title: isFa ? 'بررسی نماهای امروز، روزهای آتی و صندوق ورودی' : 'Explore the views: Today, Upcoming, and Inbox',
-          done: false,
-          position: 0,
-        },
-        {
-          id: 'gsub-2',
-          title: isFa ? 'ثبت یک وظیفه جدید با برچسب #شخصی' : 'Try adding a task with #tags',
-          done: false,
-          position: 1,
-        },
-        {
-          id: 'gsub-3',
-          title: isFa ? 'تغییر پوسته (روشن/تاریک) در تنظیمات' : 'Customise appearance in Settings',
-          done: true,
-          position: 2,
-        },
-      ],
-      tags: [
-        { id: 'tag-welcome', name: isFa ? 'وایسپ' : 'wysp', slug: isFa ? 'وایسپ' : 'wysp' },
-      ],
+      subtasks: [],
+      tags: [],
     },
     {
       id: 'gt-2',
@@ -322,44 +268,41 @@ export function initGuestData(): { tasks: TaskDto[]; projects: ProjectDto[] } {
       creatorId: 'guest-user',
       assigneeId: null,
       assignee: null,
-      title: isFa ? 'ثبت سریع کارهای روزمره' : 'Capture thoughts before they slip away',
-      description: isFa ? 'این وظیفه در صندوق ورودی قرار دارد.' : 'This task lives in your Inbox.',
+      title: isFa ? 'مرور برنامه فردا' : 'Prepare upcoming schedule',
+      description: isFa
+        ? 'یک وظیفه نمونه برای بخش روزهای آینده.'
+        : 'A representative task scheduled for an upcoming day.',
       status: 'TODO',
       priority: 'MEDIUM',
-      startDate: null,
-      startTime: null,
-      dueDate: today,
-      dueTime: null,
+      startDate: tomorrow,
+      startTime: '10:00',
+      dueDate: tomorrow,
+      dueTime: '12:00',
       category: null,
       completedAt: null,
       createdAt: now,
       updatedAt: now,
       subtasks: [],
-      tags: [
-        { id: 'tag-focus', name: isFa ? 'تمرکز' : 'focus', slug: isFa ? 'تمرکز' : 'focus' },
-      ],
+      tags: [],
     },
     {
       id: 'gt-3',
       groupId: 'guest-workspace',
-      projectId: 'proj-personal',
-      project: {
-        id: 'proj-personal',
-        name: isFa ? 'شخصی' : 'Personal',
-        color: 'AMBER',
-        status: 'ACTIVE',
-      },
+      projectId: null,
+      project: null,
       creatorId: 'guest-user',
       assigneeId: null,
       assignee: null,
-      title: isFa ? 'سازمان‌دهی وظایف در پروژه‌ها' : 'Organise tasks into projects',
-      description: isFa ? 'کارهای پایان‌یافته در بخش تکمیل‌شده‌ها باقی می‌مانند.' : 'Completed work stays in Completed.',
+      title: isFa ? 'شروع کار در وایسپ' : 'Getting started with WYSP',
+      description: isFa
+        ? 'کارهای انجام‌شده در صفحه تکمیل‌شده نمایش داده می‌شوند.'
+        : 'Completed tasks appear in the Completed page.',
       status: 'DONE',
-      priority: 'LOW',
-      startDate: null,
-      startTime: null,
+      priority: 'MEDIUM',
+      startDate: today,
+      startTime: '08:00',
       dueDate: today,
-      dueTime: null,
+      dueTime: '09:00',
       category: null,
       completedAt: now,
       createdAt: now,
@@ -730,19 +673,8 @@ export function removeGuestTask(id: string, expectedUpdatedAt?: string): void {
   saveTasks(remaining);
 }
 
-export function undeleteGuestTask(id: string): TaskDto {
-  const deleted = getDeletedTasks();
-  const task = deleted[id];
-  if (!task) throw new ApiError(404, 'NOT_FOUND', 'Task cannot be undeleted');
-
-  delete deleted[id];
-  saveDeletedTasks(deleted);
-
-  const restored = { ...task, updatedAt: nextIsoAfter(task.updatedAt) };
-  const tasks = getStoredTasks();
-  tasks.unshift(restored);
-  saveTasks(tasks);
-  return restored;
+export function undeleteGuestTask(_id: string): TaskDto {
+  throw new ApiError(403, 'FORBIDDEN', 'Undo is unavailable in this version.');
 }
 
 export function addGuestSubtask(

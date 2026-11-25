@@ -2,7 +2,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -12,7 +11,6 @@ import { cn } from '@/shared/lib/cn';
 import { useT } from '@/shared/lib/i18n';
 import { Icon, type IconName } from './icons';
 import { IconButton } from './IconButton';
-import { Kbd } from './Kbd';
 
 type Tone = 'success' | 'error' | 'info';
 export interface ToastInput {
@@ -68,23 +66,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [dismiss],
   );
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return;
-      const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable))
-        return;
-      const latest = [...items].reverse().find((i) => i.action);
-      if (latest?.action) {
-        e.preventDefault();
-        latest.action.onClick();
-        dismiss(latest.id);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [items, dismiss]);
-
   const { t: translate } = useT();
   const value = useMemo(() => ({ show, dismiss }), [show, dismiss]);
   return (
@@ -108,21 +89,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 <p className="text-meta text-ink-muted mt-0.5">{t.description}</p>
               ) : null}
             </div>
-            {t.action ? (
-              <button
-                type="button"
-                className="text-body text-link hover:bg-surface-raised rounded-chip inline-flex h-8 shrink-0 items-center gap-2 px-2 font-semibold"
-                onClick={() => {
-                  t.action!.onClick();
-                  dismiss(t.id);
-                }}
-              >
-                {t.action.label}
-                <span className="hidden md:inline">
-                  <Kbd>⌘Z</Kbd>
-                </span>
-              </button>
-            ) : null}
             <IconButton
               icon="close"
               label={translate('close', 'Dismiss')}

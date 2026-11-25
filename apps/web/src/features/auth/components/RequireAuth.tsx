@@ -1,13 +1,20 @@
-import { Navigate, Outlet, useLocation } from 'react-router';
+import { useEffect } from 'react';
+import { Navigate, Outlet } from 'react-router';
 import { paths } from '@/app/router/paths';
-import { ErrorState, Spinner } from '@/shared/ui';
+import { Spinner } from '@/shared/ui';
 import { useSession } from '../api/session';
+import { isGuestMode, setGuestMode } from '../lib/guest-storage';
 
-/** Layout route: workspace pages render only for a signed-in user; everyone else goes to /login. */
+/** Layout route: in v0.2 users log in as guest automatically. */
 export function RequireAuth() {
-  const { data, isPending, isError, refetch } = useSession();
-  const loc = useLocation();
-  if (isPending) {
+  useEffect(() => {
+    if (!isGuestMode()) {
+      setGuestMode(true);
+    }
+  }, []);
+
+  const { data, isPending } = useSession();
+  if (isPending || !data) {
     return (
       <div
         className="bg-bg text-ink-muted flex min-h-dvh items-center justify-center"
@@ -17,26 +24,10 @@ export function RequireAuth() {
       </div>
     );
   }
-  if (isError) {
-    return (
-      <div className="bg-bg flex min-h-dvh items-center justify-center p-6">
-        <ErrorState
-          title="Couldn’t reach WYSP."
-          message="Check your connection, then try again."
-          onRetry={() => void refetch()}
-        />
-      </div>
-    );
-  }
-  if (!data)
-    return <Navigate to={paths.logIn} replace state={{ from: loc.pathname + loc.search }} />;
   return <Outlet />;
 }
 
-/** Login/sign-up routes bounce signed-in users into the app. */
+/** Login/sign-up routes bounce directly into the app in v0.2. */
 export function RedirectIfAuthed() {
-  const { data, isPending } = useSession();
-  if (isPending) return null;
-  if (data) return <Navigate to={paths.today} replace />;
-  return <Outlet />;
+  return <Navigate to={paths.today} replace />;
 }

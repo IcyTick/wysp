@@ -262,18 +262,7 @@ export function useBatchTaskActions() {
       after?.();
       toast.show({
         title: `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} deleted`,
-        description: 'Tasks moved to trash.',
-        action: {
-          label: 'Undo',
-          onClick: async () => {
-            try {
-              await Promise.all(ids.map((id) => tasksApi.undelete(id)));
-              invalidate();
-            } catch (err) {
-              showBatchError(err, 'Couldn’t restore tasks');
-            }
-          },
-        },
+        description: 'Selected tasks were deleted.',
       });
     } catch (e) {
       showBatchError(e, 'Delete failed');

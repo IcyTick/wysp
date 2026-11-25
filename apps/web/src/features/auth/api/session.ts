@@ -1,49 +1,32 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ApiUser } from '@wysp/shared';
-import { ApiError, api, post } from '@/shared/api/client';
+import { post } from '@/shared/api/client';
 import { useUiStore } from '@/stores/ui.store';
 import { getGuestUser, isGuestMode, setGuestMode } from '../lib/guest-storage';
 
 export const sessionKey = ['session'] as const;
 
-/** The signed-in user, or `null` when logged out (a 401 is an answer, not an error). */
+/** Automatic guest session for v0.2: always signs in locally as guest without requiring login. */
 export function useSession() {
   const language = useUiStore((s) => s.language);
   const query = useQuery({
     queryKey: sessionKey,
     queryFn: async (): Promise<ApiUser | null> => {
-      if (isGuestMode()) {
-        return getGuestUser();
+      if (!isGuestMode()) {
+        setGuestMode(true);
       }
-      try {
-        return await api<ApiUser>('/v1/users/me');
-      } catch (e) {
-        if (e instanceof ApiError && e.status === 401) return null;
-        throw e;
-      }
+      return getGuestUser();
     },
-    staleTime: 5 * 60_000,
+    staleTime: Infinity,
     retry: false,
   });
 
-  if (isGuestMode() && query.data) {
+  if (query.data) {
     const isFa = language === 'fa';
-    let name = isFa ? 'مهمان' : 'Guest';
-    try {
-      const raw = localStorage.getItem('wysp_guest_user');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed.name && parsed.name !== 'Guest' && parsed.name !== 'مهمان') {
-          name = parsed.name;
-        }
-      }
-    } catch {
-      /* ignore */
-    }
     const guestUser: ApiUser = {
       ...query.data,
       email: '',
-      name,
+      name: isFa ? 'مهمان' : 'Guest',
     };
     return {
       ...query,

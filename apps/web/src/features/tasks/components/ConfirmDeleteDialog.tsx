@@ -2,20 +2,19 @@ import type { TaskDto } from '@wysp/shared';
 import { useT } from '@/shared/lib/i18n';
 import { Button, Dialog } from '@/shared/ui';
 
-/** Destructive confirmation: Cancel is the safe default and gets focus; restoring is via the Undo toast. */
+/** Destructive confirmation: Cancel is the safe default and gets focus; Undo is unavailable in v0.2. */
 export function ConfirmDeleteDialog({
   task,
   open,
   onClose,
   onConfirm,
 }: {
-  task: Pick<TaskDto, 'title' | 'subtasks'>;
+  task: Pick<TaskDto, 'title'>;
   open: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }) {
   const { t, lang } = useT();
-  const n = task.subtasks.length;
   return (
     <Dialog
       open={open}
@@ -25,8 +24,8 @@ export function ConfirmDeleteDialog({
       title={lang === 'fa' ? 'حذف این وظیفه؟' : 'Delete this task?'}
       description={
         lang === 'fa'
-          ? `وظیفه «${task.title}»${n ? ` به همراه ${n} زیروظیفه آن` : ''} حذف شود؟ می‌توانید با زدن دکمه واگرد در پیام بعد از حذف، آن را بازگردانید.`
-          : `Delete “${task.title}”${n ? ` and its ${n} subtask${n === 1 ? '' : 's'}` : ''}? You can restore ${n ? 'them' : 'it'} with Undo in the confirmation toast.`
+          ? `آیا از حذف وظیفه «${task.title}» اطمینان دارید؟ این عمل قابل بازگشت نیست.`
+          : `Are you sure you want to delete “${task.title}”? This action cannot be undone.`
       }
       actions={
         <>

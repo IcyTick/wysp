@@ -1,5 +1,5 @@
 import { PRIORITY_LABEL, TASK_STATUS_LABEL, type Priority, type TaskDto, type TaskStatus } from '@wysp/shared';
-import { formatMedium, formatShort, relativeDay, toPersianDigits } from '@/shared/lib/dates';
+import { formatMedium, formatShort, toPersianDigits } from '@/shared/lib/dates';
 import { projectTone } from '../../projects/lib/colors';
 
 export { PRIORITY_LABEL, TASK_STATUS_LABEL, projectTone };
@@ -92,103 +92,27 @@ export function taskDateText(
 
 export type RowContext = 'today' | 'upcoming' | 'inbox' | 'group';
 
-/** The grey/colour line under a task title. One function, used by every list, desktop and mobile. */
-export function metaParts(t: TaskDto, ctx: RowContext, today: string, lang = 'en'): string[] {
+/** The grey/colour line under a task title: start-end date-time and status only for v0.2. */
+export function metaParts(t: TaskDto, ctx: RowContext, _today: string, lang = 'en'): string[] {
   const isFa = lang === 'fa';
-  const { done, total } = subtaskProgress(t);
-  const tags = t.tags.map((x) => `#${x.name}`).join(' ');
-  const project = t.project?.name ?? null;
-  const noProjectLabel = isFa ? 'بدون پروژه' : 'No project';
-  const tagsLabel = isFa ? 'برچسب' : 'tags';
-  const subtasksLabel = isFa ? 'زیر وظیفه' : 'subtasks';
-  const unassignedLabel = isFa ? 'واگذار‌نشده' : 'Unassigned';
-
   const statusStr = getStatusLabel(t.status, lang);
-  const priorityStr = getPriorityLabel(t.priority, lang);
 
-  if (ctx === 'inbox') {
-    return [
-      statusStr,
-      priorityStr,
-      project ?? noProjectLabel,
-      `${isFa ? toPersianDigits(t.tags.length) : t.tags.length} ${tagsLabel}`,
-      `${isFa ? toPersianDigits(total) : total} ${subtasksLabel}`,
-    ];
-  }
-  if (ctx === 'group') {
-    const when =
-      taskDateText(t, lang) ??
-      (t.dueDate
-        ? [
-            relativeDay(t.dueDate, today, lang) ?? formatShort(t.dueDate, lang),
-            t.dueTime ? (isFa ? toPersianDigits(t.dueTime) : t.dueTime) : null,
-          ]
-            .filter(Boolean)
-            .join(', ')
-        : null);
-    return [
-      t.assignee?.name ?? unassignedLabel,
-      when,
-      project,
-      tags,
-      total
-        ? `${isFa ? `${toPersianDigits(done)}/${toPersianDigits(total)}` : `${done}/${total}`} ${subtasksLabel}`
-        : null,
-      priorityStr,
-    ].filter(Boolean) as string[];
-  }
   if (ctx === 'upcoming') {
-    const range =
-      t.startDate && t.dueDate && t.startDate !== t.dueDate
-        ? `${formatShort(t.startDate, lang)} – ${formatShort(t.dueDate, lang)}`
-        : null;
-    const timeDisplay = t.dueTime ?? t.startTime;
-    return [
-      range ?? (timeDisplay ? (isFa ? toPersianDigits(timeDisplay) : timeDisplay) : null),
-      project,
-      tags,
-      statusStr,
-      priorityStr,
-    ].filter(Boolean) as string[];
+    return [taskDateText(t, lang), statusStr].filter(Boolean) as string[];
   }
   if (t.status === 'DONE') {
     const completedPrefix = isFa ? 'تکمیل‌شده' : 'Completed';
     return [
       `${completedPrefix} ${t.completedAt ? formatShort(t.completedAt.slice(0, 10), lang) : ''}`.trim(),
-      project,
-      tags,
-      total
-        ? `${isFa ? `${toPersianDigits(done)}/${toPersianDigits(total)}` : `${done}/${total}`} ${subtasksLabel}`
-        : null,
     ].filter(Boolean) as string[];
   }
-  if (isOverdue(t, today)) {
-    const duePrefix = isFa ? 'موعد' : 'Due';
+  if (isOverdue(t, _today)) {
+    const duePrefix = isFa ? 'پایان' : 'End';
     const dueTimeDisplay = t.dueTime ? (isFa ? toPersianDigits(t.dueTime) : t.dueTime) : null;
-    return [`${duePrefix} ${formatMedium(t.dueDate!, lang)}`, dueTimeDisplay, project, tags].filter(
+    return [`${duePrefix} ${formatMedium(t.dueDate!, lang)}`, dueTimeDisplay].filter(
       Boolean,
     ) as string[];
   }
 
-  const dateDisplay =
-    t.startDate && t.dueDate && t.startDate !== t.dueDate
-      ? `${formatShort(t.startDate, lang)} – ${formatShort(t.dueDate, lang)}`
-      : t.dueDate
-        ? formatShort(t.dueDate, lang)
-        : t.startDate
-          ? `${isFa ? 'شروع' : 'Starts'} ${formatShort(t.startDate, lang)}`
-          : null;
-
-  const rawTime = t.dueTime ?? t.startTime;
-  const timeDisplay = rawTime ? (isFa ? toPersianDigits(rawTime) : rawTime) : null;
-
-  return [
-    dateDisplay,
-    timeDisplay,
-    project,
-    tags,
-    total
-      ? `${isFa ? `${toPersianDigits(done)}/${toPersianDigits(total)}` : `${done}/${total}`} ${subtasksLabel}`
-      : null,
-  ].filter(Boolean) as string[];
+  return [taskDateText(t, lang)].filter(Boolean) as string[];
 }

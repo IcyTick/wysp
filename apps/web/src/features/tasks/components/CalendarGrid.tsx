@@ -4,7 +4,7 @@ import { cn } from '@/shared/lib/cn';
 import { addDays, formatDayNumber, formatLong, monthGrid, getWeekdayLabels, toPersianDigits } from '@/shared/lib/dates';
 import { Icon } from '@/shared/ui';
 import { useT } from '@/shared/lib/i18n';
-import { PRIORITY_BG, isDone, isOverdue, projectTone } from '../lib/display';
+import { isDone, isOverdue } from '../lib/display';
 
 interface Props {
   month: string; // YYYY-MM
@@ -498,7 +498,7 @@ export function CalendarGrid({
                                   isMultiDay &&
                                     'hover:border-current/50 hover:!z-50 hover:-translate-y-1 hover:shadow-md',
                                 ],
-                                t.project ? projectTone[t.project.color] : 'text-ink',
+                                'text-ink',
                                 taskDone && 'line-through opacity-70',
                                 segmentClasses,
                               )}
@@ -523,12 +523,7 @@ export function CalendarGrid({
                                   ) : taskDone ? (
                                     <Icon name="check" size="sm" className="size-3 shrink-0" />
                                   ) : (
-                                    <span
-                                      className={cn(
-                                        PRIORITY_BG[t.priority],
-                                        'size-1.5 shrink-0 rounded-full',
-                                      )}
-                                    />
+                                    <span className="bg-primary size-1.5 shrink-0 rounded-full" />
                                   )}
                                   <span className="truncate font-medium">{t.title}</span>
                                 </span>

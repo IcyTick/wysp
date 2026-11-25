@@ -135,10 +135,6 @@ export function ProjectDetailPage() {
       selected={t.id === taskId}
       onOpen={open}
       actions={actions}
-      isBatchSelected={batch.selectedIds.has(t.id)}
-      onToggleBatchSelect={batch.toggleSelect}
-      onStartBatchSelect={batch.startSelectionWith}
-      selectionMode={batch.selectionMode}
     />
   );
   const toggleArchive = () =>

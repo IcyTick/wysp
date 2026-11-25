@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router';
 import { cn } from '@/shared/lib/cn';
-import { Avatar, DropdownMenu, Logo, LogoMark } from '@/shared/ui';
-import { useLogout, useUser } from '@/features/auth/api/session';
-import { isGuestMode } from '@/features/auth/lib/guest-storage';
+import { Avatar, Logo, LogoMark } from '@/shared/ui';
+import { useUser } from '@/features/auth/api/session';
 import { Icon } from '@/shared/ui/icons';
 import { sidebarNav } from '@/app/navigation';
 import { useRouteHandle } from '@/app/router/handle';
@@ -23,7 +22,6 @@ export function Sidebar() {
 
   const handle = useRouteHandle();
   const user = useUser();
-  const logout = useLogout();
   const nav = useNavigate();
   const location = useLocation();
   const { t, lang } = useT();
@@ -346,17 +344,13 @@ export function Sidebar() {
         <ul className="flex flex-col gap-1">
           {sidebarNav.map((item) => {
             const active = handle?.nav === item.key;
-            const isGuestGroups = item.key === 'groups' && isGuestMode();
             const label = t(item.key as TranslationKey, item.label);
-            const titleText = isGuestGroups
-              ? `${label} (${t('guestMode', 'Guest mode')})`
-              : label;
             return (
               <li key={item.key}>
                 <NavLink
                   to={item.to}
                   aria-current={active ? 'page' : undefined}
-                  title={collapsed ? titleText : undefined}
+                  title={collapsed ? label : undefined}
                   className={cn(
                     'group/item relative flex items-center rounded-xl transition-all duration-200',
                     collapsed
@@ -407,15 +401,7 @@ export function Sidebar() {
                     {label}
                   </span>
 
-                  {/* Guest limitation lock badge on Groups item */}
-                  {isGuestGroups && !collapsed ? (
-                    <span
-                      className="bg-amber-500/15 text-amber-500 text-[10px] font-medium leading-none px-1.5 py-0.5 rounded-full ml-auto rtl:ml-0 rtl:mr-auto flex items-center gap-0.5"
-                      title={t('guestMode', 'Guest mode')}
-                    >
-                      <Icon name="lock" size="xs" />
-                    </span>
-                  ) : !collapsed ? (
+                  {!collapsed ? (
                     <span
                       className={cn(
                         'ml-auto size-1.5 rounded-full transition-all duration-200 rtl:ml-0 rtl:mr-auto',
@@ -433,120 +419,42 @@ export function Sidebar() {
         </ul>
       </nav>
 
-      {/* User profile footer card with avatar hover scale, status dot, and account menu */}
+      {/* Guest user footer card */}
       <div
         className={cn(
           'border-line border-t transition-all duration-200',
           collapsed ? 'p-2' : 'p-3',
         )}
       >
-        <DropdownMenu
-          side="top"
-          align="start"
-          className="w-full"
-          trigger={
-            <button
-              type="button"
-              aria-label={`Account menu for ${user.name}`}
-              title={collapsed ? user.name : undefined}
-              data-testid="account-menu"
-              className={cn(
-                'group/user rounded-xl transition-all duration-200',
-                'hover:bg-surface-raised hover:shadow-xs active:scale-[0.98]',
-                collapsed
-                  ? 'mx-auto flex size-10 items-center justify-center p-0'
-                  : 'flex w-full items-center justify-start gap-3 p-2 text-left rtl:text-right',
-              )}
-            >
-              <div className="relative shrink-0">
-                <Avatar
-                  name={user.name}
-                  className="transition-transform duration-200 group-hover/user:scale-105"
-                />
-                {/* Active workspace status indicator dot */}
-                <span
-                  className={cn(
-                    'border-sidebar shadow-xs absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 rtl:-right-auto rtl:-left-0.5',
-                    isGuestMode() ? 'bg-amber-500' : 'bg-emerald-500',
-                  )}
-                />
+        <div
+          title={collapsed ? user.name : undefined}
+          data-testid="account-menu"
+          className={cn(
+            'rounded-xl',
+            collapsed
+              ? 'mx-auto flex size-10 items-center justify-center p-0'
+              : 'flex w-full items-center justify-start gap-3 p-2 text-left rtl:text-right',
+          )}
+        >
+          <div className="relative shrink-0">
+            <Avatar name={user.name} />
+            <span className="border-sidebar shadow-xs absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 bg-amber-500 rtl:-right-auto rtl:-left-0.5" />
+          </div>
+
+          {!collapsed && (
+            <div className="min-w-0 flex-1 leading-tight">
+              <div className="flex items-center gap-1.5">
+                <span className="text-body text-ink block truncate font-medium">{user.name}</span>
+                <span className="bg-amber-500/15 text-amber-500 shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none">
+                  {t('guestMode', 'Guest mode')}
+                </span>
               </div>
-
-              {!collapsed && (
-                <>
-                  <div className="min-w-0 flex-1 leading-tight">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-body text-ink group-hover/user:text-primary block truncate font-medium transition-colors">
-                        {user.name}
-                      </span>
-                      {isGuestMode() && (
-                        <span className="bg-amber-500/15 text-amber-500 shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none">
-                          {t('guestMode', 'Guest mode')}
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-caption text-ink-muted block truncate">
-                      {t('personalWorkspace', 'Personal workspace')}
-                    </span>
-                  </div>
-
-                  <Icon
-                    name="chevron-right"
-                    size="sm"
-                    className="text-ink-subtle group-hover/user:text-ink transition-transform duration-200 group-hover/user:translate-x-0.5 rtl:group-hover/user:-translate-x-0.5"
-                  />
-                </>
-              )}
-            </button>
-          }
-          items={
-            isGuestMode()
-              ? [
-                  {
-                    key: 'signup',
-                    label: t('signUp', 'Create account'),
-                    icon: 'sparkles',
-                    onSelect: () => nav(paths.signUp),
-                  },
-                  {
-                    key: 'login',
-                    label: t('signIn', 'Log in'),
-                    icon: 'groups',
-                    onSelect: () => nav(paths.logIn),
-                  },
-                  {
-                    key: 'profile',
-                    label: t('profileAndAccount', 'Profile & Account'),
-                    icon: 'pen',
-                    onSelect: () => nav(paths.settingsProfile),
-                  },
-                  {
-                    key: 'logout',
-                    label: t('exitGuestMode', 'Exit guest mode'),
-                    icon: 'logout',
-                    destructive: true,
-                    divider: true,
-                    onSelect: () => logout.mutate(),
-                  },
-                ]
-              : [
-                  {
-                    key: 'profile',
-                    label: t('profileAndAccount', 'Profile & Account'),
-                    icon: 'pen',
-                    onSelect: () => nav(paths.settingsProfile),
-                  },
-                  {
-                    key: 'logout',
-                    label: t('logOut', 'Log out'),
-                    icon: 'logout',
-                    destructive: true,
-                    divider: true,
-                    onSelect: () => logout.mutate(),
-                  },
-                ]
-          }
-        />
+              <span className="text-caption text-ink-muted block truncate">
+                {t('personalWorkspace', 'Personal workspace')}
+              </span>
+            </div>
+          )}
+        </div>
       </div>
     </aside>
   );

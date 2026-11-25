@@ -1,59 +1,34 @@
-import { Outlet, useNavigate } from 'react-router';
+import { Outlet } from 'react-router';
 import { Suspense, useEffect } from 'react';
-import { TaskDragTrashZone } from '@/features/tasks/components/TaskDragTrashZone';
 import { useT } from '@/shared/lib/i18n';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { MobileHeader } from './MobileHeader';
 import { BottomNav } from './BottomNav';
 import { useRouteHandle } from '@/app/router/handle';
-import { paths } from '@/app/router/paths';
 
 const TITLE_MAP: Record<string, string> = {
-  Inbox: 'inbox',
   Today: 'today',
   Upcoming: 'upcoming',
   'Add task': 'addTask',
   'Edit task': 'editTask',
-  Projects: 'projects',
-  'Add project': 'createProject',
-  Project: 'project',
-  'Edit project': 'editProject',
-  Groups: 'groups',
-  'Create group': 'createGroup',
-  Group: 'groups',
   Completed: 'completed',
-  Search: 'search',
   Settings: 'settings',
-  Profile: 'profile',
-  Notifications: 'notifications',
 };
 
 /**
- * Workspace frame.
+ * Workspace frame for v0.2.
  *  ≥768  sidebar (240/76) + top bar + content
  *  <768  compact header + content + bottom nav (content gets bottom padding for it)
  */
 export function AppShellLayout() {
   const handle = useRouteHandle();
-  const nav = useNavigate();
   const { t } = useT();
 
   useEffect(() => {
     const title = handle?.title ? t(TITLE_MAP[handle.title] ?? handle.title, handle.title) : undefined;
     document.title = title ? `${title} · WYSP` : 'WYSP';
   }, [handle?.title, t]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        nav(paths.search);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [nav]);
 
   return (
     <div className="bg-bg text-ink flex min-h-dvh">
@@ -91,7 +66,6 @@ export function AppShellLayout() {
         </main>
       </div>
       {!handle?.immersive && <BottomNav />}
-      <TaskDragTrashZone />
     </div>
   );
 }
