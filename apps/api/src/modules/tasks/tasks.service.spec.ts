@@ -231,6 +231,70 @@ describe('TasksService', () => {
       });
     });
 
+    it('enforces add-task title validation and duplicate resolution in edit mode', async () => {
+      const editedTask = {
+        id: 'task-edit',
+        groupId: 'group-1',
+        assigneeId: null,
+        title: 'Original Title',
+        status: 'TODO',
+        completedAt: null,
+        startDate: null,
+        startTime: null,
+        dueDate: null,
+        dueTime: null,
+        deletedAt: null,
+        updatedAt: new Date('2026-11-25T12:00:00.000Z'),
+      };
+      prisma.task.findFirst.mockResolvedValue(editedTask);
+
+      await expect(service.update(mockUser, 'task-edit', { title: '   ' })).rejects.toMatchObject({
+        code: 'VALIDATION_FAILED',
+      });
+      await expect(service.update(mockUser, 'task-edit', { title: '---' })).rejects.toMatchObject({
+        code: 'VALIDATION_FAILED',
+      });
+
+      prisma.task.findMany.mockResolvedValue([
+        { id: 'task-other', title: 'Buy groceries' },
+        { id: 'task-edit', title: 'Original Title' },
+      ]);
+      const updatedDto = {
+        id: 'task-edit',
+        groupId: 'group-1',
+        creatorId: 'user-1',
+        projectId: null,
+        project: null,
+        assigneeId: null,
+        assignee: null,
+        title: 'Buy groceries (1)',
+        description: null,
+        status: 'TODO',
+        priority: 'MEDIUM',
+        category: null,
+        startDate: null,
+        startTime: null,
+        dueDate: null,
+        dueTime: null,
+        tags: [],
+        subtasks: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        completedAt: null,
+        deletedAt: null,
+      };
+      prisma.task.update.mockResolvedValue(updatedDto);
+      prisma.task.findFirstOrThrow.mockResolvedValue(updatedDto);
+
+      await service.update(mockUser, 'task-edit', { title: 'Buy groceries' });
+      expect(prisma.task.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'task-edit' },
+          data: expect.objectContaining({ title: 'Buy groceries (1)' }),
+        }),
+      );
+    });
+
     it('rejects reading, updating, completing, or deleting a deleted task with TASK_DELETED', async () => {
       const deletedTask = {
         id: 'task-del',

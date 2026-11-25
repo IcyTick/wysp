@@ -182,6 +182,29 @@ describe('guest mode & local device storage', () => {
       () => removeGuestTask(another.id, v1.updatedAt),
       (err: any) => err.status === 409 && err.code === 'STALE_TASK',
     );
+
+    // Enforces add-task title validation and duplicate resolution in edit mode too
+    assert.throws(
+      () => createGuestTask({ title: '---' }),
+      (err: any) => err.status === 400 && err.code === 'VALIDATION_FAILED',
+    );
+    assert.throws(
+      () => updateGuestTask(another.id, { title: '   ' }),
+      (err: any) => err.status === 400 && err.code === 'VALIDATION_FAILED',
+    );
+    assert.throws(
+      () => updateGuestTask(another.id, { title: '!!!' }),
+      (err: any) => err.status === 400 && err.code === 'VALIDATION_FAILED',
+    );
+    const first = createGuestTask({ title: 'Weekly Sync' });
+    const second = createGuestTask({ title: 'Other Task' });
+    const renamed = updateGuestTask(second.id, { title: 'Weekly Sync' });
+    assert.strictEqual(renamed.title, 'Weekly Sync (1)');
+    const sameTitleUpdated = updateGuestTask(first.id, {
+      title: 'Weekly Sync',
+      description: 'Updated description only',
+    });
+    assert.strictEqual(sameTitleUpdated.title, 'Weekly Sync');
   });
 
   it('manages subtasks on guest tasks', () => {

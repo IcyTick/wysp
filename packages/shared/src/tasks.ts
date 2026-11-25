@@ -14,6 +14,50 @@ export const TASK_LIMITS = {
   pageSizeMax: 200,
 } as const;
 
+export type TaskTitleValidationError = 'empty' | 'symbols_only' | 'too_long';
+
+export function checkTaskTitle(raw: string): {
+  valid: boolean;
+  trimmed: string;
+  error?: TaskTitleValidationError;
+} {
+  const trimmed = raw.trim();
+  if (!trimmed) return { valid: false, trimmed, error: 'empty' };
+  if (!/[\p{L}\p{N}]/u.test(trimmed)) return { valid: false, trimmed, error: 'symbols_only' };
+  if (trimmed.length > TASK_LIMITS.titleMax) return { valid: false, trimmed, error: 'too_long' };
+  return { valid: true, trimmed };
+}
+
+export function resolveUniqueTaskTitle(rawTitle: string, existingTitles: string[]): string {
+  const baseTitle = rawTitle
+    .replace(/^\(\d+\)\s*/, '')
+    .replace(/\s*\(\d+\)$/, '')
+    .trim();
+  const baseLower = baseTitle.toLowerCase();
+  const matches = existingTitles.filter((title) => {
+    const existingBase = title
+      .replace(/^\(\d+\)\s*/, '')
+      .replace(/\s*\(\d+\)$/, '')
+      .trim()
+      .toLowerCase();
+    return existingBase === baseLower;
+  });
+  if (matches.length === 0) return rawTitle;
+
+  let maxNum = 0;
+  for (const title of matches) {
+    const matchPrefix = title.match(/^\((\d+)\)/);
+    const matchSuffix = title.match(/\((\d+)\)$/);
+    const matchNum = matchPrefix || matchSuffix;
+    if (matchNum && matchNum[1]) {
+      const n = parseInt(matchNum[1], 10);
+      if (!isNaN(n) && n > maxNum) maxNum = n;
+    }
+  }
+  const repeatCount = Math.max(matches.length, maxNum + 1);
+  return `${baseTitle} (${repeatCount})`;
+}
+
 export const TASK_SORT = ['due', 'start', 'priority', 'created', 'title', 'completed'] as const;
 export type TaskSort = (typeof TASK_SORT)[number];
 export const SORT_ORDER = ['asc', 'desc'] as const;

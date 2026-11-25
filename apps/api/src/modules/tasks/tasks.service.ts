@@ -1,6 +1,13 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { TASK_LIMITS, type Paginated, type TagDto, type TaskDto } from '@wysp/shared';
+import {
+  TASK_LIMITS,
+  checkTaskTitle,
+  resolveUniqueTaskTitle,
+  type Paginated,
+  type TagDto,
+  type TaskDto,
+} from '@wysp/shared';
 import { ApiException } from '../../common/api-exception';
 import { formatDate, formatTime, parseDate, parseTime, todayIn } from '../../common/dates';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -144,49 +151,7 @@ export class TasksService {
       baseDefault = `${firstTag} Task`;
     }
 
-    let rawTitle = dto.title?.trim();
-    if (!rawTitle) {
-      rawTitle = baseDefault;
-    }
-    const baseTitle = rawTitle
-      .replace(/^\(\d+\)\s*/, '')
-      .replace(/\s*\(\d+\)$/, '')
-      .trim();
-
-    const existing = await this.prisma.task.findMany({
-      where: {
-        groupId,
-        deletedAt: null,
-      },
-      select: { id: true, title: true },
-    });
-
-    const matches = existing.filter((t) => {
-      const existingBase = t.title
-        .replace(/^\(\d+\)\s*/, '')
-        .replace(/\s*\(\d+\)$/, '')
-        .trim()
-        .toLowerCase();
-      return existingBase === baseTitle.toLowerCase();
-    });
-
-    let finalTitle = rawTitle;
-
-    if (matches.length > 0) {
-      let maxNum = 0;
-      for (const m of matches) {
-        const matchPrefix = m.title.match(/^\((\d+)\)/);
-        const matchSuffix = m.title.match(/\((\d+)\)$/);
-        const matchNum = matchPrefix || matchSuffix;
-        if (matchNum && matchNum[1]) {
-          const n = parseInt(matchNum[1], 10);
-          if (!isNaN(n) && n > maxNum) maxNum = n;
-        }
-      }
-
-      const repeatCount = Math.max(matches.length, maxNum + 1);
-      finalTitle = `${baseTitle} (${repeatCount})`;
-    }
+    const finalTitle = await this.validateAndResolveTitle(groupId, dto.title?.trim() || baseDefault);
 
     const id = await this.prisma.$transaction(async (tx) => {
       const task = await tx.task.create({
@@ -239,7 +204,12 @@ export class TasksService {
     await this.checkReferences(m, task.groupId, dto);
 
     const data: Prisma.TaskUncheckedUpdateInput = {};
-    if (dto.title !== undefined) data.title = dto.title;
+    if (dto.title !== undefined) {
+      data.title = await this.validateAndResolveTitle(task.groupId, dto.title, {
+        excludeId: id,
+        currentTitle: task.title,
+      });
+    }
     if (dto.description !== undefined) data.description = dto.description?.trim() || null;
     if (dto.priority !== undefined) data.priority = dto.priority;
     if (dto.category !== undefined) data.category = dto.category || null;
@@ -449,6 +419,34 @@ export class TasksService {
 
   // ───────────────────────────── helpers ─────────────────────────────
 
+  private async validateAndResolveTitle(
+    groupId: string,
+    rawTitle: string,
+    opts?: { excludeId?: string; currentTitle?: string | null },
+  ): Promise<string> {
+    const check = checkTaskTitle(rawTitle);
+    if (!check.valid) {
+      if (check.error === 'symbols_only') {
+        throw fieldError('title', 'Task title must contain letters or numbers, not only symbols.');
+      }
+      throw fieldError('title', `Enter a task title (1–${TASK_LIMITS.titleMax} characters).`);
+    }
+    if (opts?.currentTitle && check.trimmed === opts.currentTitle) {
+      return check.trimmed;
+    }
+    const existing = await this.prisma.task.findMany({
+      where: {
+        groupId,
+        deletedAt: null,
+      },
+      select: { id: true, title: true },
+    });
+    const otherTitles = (existing ?? [])
+      .filter((t) => !opts?.excludeId || t.id !== opts.excludeId)
+      .map((t) => t.title);
+    return resolveUniqueTaskTitle(check.trimmed, otherTitles);
+  }
+
   private async todayFor(userId: string): Promise<string> {
     const s = await this.prisma.userSettings.findUnique({
       where: { userId },
@@ -469,6 +467,7 @@ export class TasksService {
         id: true,
         groupId: true,
         assigneeId: true,
+        title: true,
         status: true,
         completedAt: true,
         startDate: true,

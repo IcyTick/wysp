@@ -3,6 +3,7 @@ import { useBlocker } from 'react-router';
 import {
   TASK_LIMITS,
   TASK_STATUS,
+  checkTaskTitle,
   type CreateTaskInput,
   type TaskDto,
   type TaskStatus,
@@ -67,22 +68,24 @@ type Errors = Partial<Record<keyof TaskFormValues | 'form', string>>;
 
 function validate(v: TaskFormValues, lang: string): Errors {
   const e: Errors = {};
-  const trimmed = v.title.trim();
-  if (!trimmed) {
-    e.title =
-      lang === 'fa'
-        ? 'عنوان وظیفه را وارد کنید.'
-        : 'Enter a task title.';
-  } else if (!/[\p{L}\p{N}]/u.test(trimmed)) {
-    e.title =
-      lang === 'fa'
-        ? 'عنوان وظیفه باید شامل حروف یا اعداد باشد، نه فقط نمادها.'
-        : 'Task title must contain letters or numbers, not only symbols.';
-  } else if (trimmed.length > TASK_LIMITS.titleMax) {
-    e.title =
-      lang === 'fa'
-        ? `${TASK_LIMITS.titleMax} نویسه یا کمتر وارد کنید.`
-        : `Use ${TASK_LIMITS.titleMax} characters or fewer.`;
+  const titleCheck = checkTaskTitle(v.title);
+  if (!titleCheck.valid) {
+    if (titleCheck.error === 'empty') {
+      e.title =
+        lang === 'fa'
+          ? 'عنوان وظیفه را وارد کنید.'
+          : 'Enter a task title.';
+    } else if (titleCheck.error === 'symbols_only') {
+      e.title =
+        lang === 'fa'
+          ? 'عنوان وظیفه باید شامل حروف یا اعداد باشد، نه فقط نمادها.'
+          : 'Task title must contain letters or numbers, not only symbols.';
+    } else if (titleCheck.error === 'too_long') {
+      e.title =
+        lang === 'fa'
+          ? `${TASK_LIMITS.titleMax} نویسه یا کمتر وارد کنید.`
+          : `Use ${TASK_LIMITS.titleMax} characters or fewer.`;
+    }
   }
   if (v.description.length > TASK_LIMITS.descriptionMax) {
     e.description =
