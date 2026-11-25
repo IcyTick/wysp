@@ -1,3 +1,4 @@
+import { TASK_LIMITS, checkTaskTitle, resolveUniqueTaskTitle } from '@wysp/shared';
 import type {
   ApiUser,
   CreateGroupInput,
@@ -590,8 +591,35 @@ export function getGuestTask(id: string, expectedUpdatedAt?: string): TaskDto {
   return task;
 }
 
+function validateAndResolveGuestTitle(
+  tasks: TaskDto[],
+  groupId: string,
+  rawTitle: string,
+  opts?: { excludeId?: string; currentTitle?: string },
+): string {
+  const check = checkTaskTitle(rawTitle);
+  if (!check.valid) {
+    const msg =
+      check.error === 'symbols_only'
+        ? 'Task title must contain letters or numbers, not only symbols.'
+        : `Enter a task title (1–${TASK_LIMITS.titleMax} characters).`;
+    throw new ApiError(400, 'VALIDATION_FAILED', 'Some fields need your attention.', [
+      { field: 'title', messages: [msg] },
+    ]);
+  }
+  if (opts?.currentTitle && check.trimmed === opts.currentTitle) {
+    return check.trimmed;
+  }
+  const existingTitles = tasks
+    .filter((t) => t.groupId === groupId && (!opts?.excludeId || t.id !== opts.excludeId))
+    .map((t) => t.title);
+  return resolveUniqueTaskTitle(check.trimmed, existingTitles);
+}
+
 export function createGuestTask(input: CreateTaskInput): TaskDto {
   const tasks = getStoredTasks();
+  const groupId = input.groupId || 'guest-workspace';
+  const resolvedTitle = validateAndResolveGuestTitle(tasks, groupId, input.title ?? '');
   const projects = getStoredProjects();
   const now = new Date().toISOString();
   const id = `gt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -634,7 +662,7 @@ export function createGuestTask(input: CreateTaskInput): TaskDto {
     creatorId: 'guest-user',
     assigneeId: null,
     assignee: null,
-    title: input.title.trim(),
+    title: resolvedTitle,
     description: input.description?.trim() || null,
     status: input.status || 'TODO',
     priority: input.priority || 'MEDIUM',
@@ -695,9 +723,18 @@ export function updateGuestTask(id: string, patch: UpdateTaskInput): TaskDto {
     completedAt = fields.status === 'DONE' ? (prev.completedAt || now) : null;
   }
 
+  const resolvedTitle =
+    fields.title !== undefined
+      ? validateAndResolveGuestTitle(tasks, prev.groupId, fields.title, {
+          excludeId: id,
+          currentTitle: prev.title,
+        })
+      : prev.title;
+
   const updated: TaskDto = {
     ...prev,
     ...fields,
+    title: resolvedTitle,
     projectId: fields.projectId !== undefined ? fields.projectId : prev.projectId,
     project,
     status,

@@ -4,6 +4,7 @@ import {
   PRIORITY,
   TASK_LIMITS,
   TASK_STATUS,
+  checkTaskTitle,
   type CreateTaskInput,
   type Priority,
   type TaskDto,
@@ -245,21 +246,21 @@ export const toInput = (v: TaskFormValues): Omit<CreateTaskInput, 'groupId' | 's
 
 type Errors = Partial<Record<keyof TaskFormValues | 'form', string>>;
 
-function validate(v: TaskFormValues, mode: 'add' | 'edit', lang: string): Errors {
+function validate(v: TaskFormValues, lang: string): Errors {
   const e: Errors = {};
-  const trimmed = v.title.trim();
-  if (mode === 'edit' && !trimmed) {
-    e.title =
-      lang === 'fa'
-        ? 'پیش از ذخیره تغییرات، عنوان وظیفه را وارد کنید.'
-        : 'Enter a task title before saving changes.';
-  } else if (trimmed) {
-    if (!/[\p{L}\p{N}]/u.test(trimmed)) {
+  const titleCheck = checkTaskTitle(v.title);
+  if (!titleCheck.valid) {
+    if (titleCheck.error === 'empty') {
+      e.title =
+        lang === 'fa'
+          ? 'عنوان وظیفه را وارد کنید.'
+          : 'Enter a task title.';
+    } else if (titleCheck.error === 'symbols_only') {
       e.title =
         lang === 'fa'
           ? 'عنوان وظیفه باید شامل حروف یا اعداد باشد، نه فقط نمادها.'
           : 'Task title must contain letters or numbers, not only symbols.';
-    } else if (trimmed.length > TASK_LIMITS.titleMax) {
+    } else if (titleCheck.error === 'too_long') {
       e.title =
         lang === 'fa'
           ? `${TASK_LIMITS.titleMax} نویسه یا کمتر وارد کنید.`
@@ -397,7 +398,7 @@ export function TaskForm({
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty, saved]);
 
-  const local = touched ? validate(v, mode, lang) : {};
+  const local = touched ? validate(v, lang) : {};
   const api = serverError instanceof ApiError ? serverError : null;
   const err = (k: keyof TaskFormValues): string | undefined =>
     local[k] ?? api?.fieldMessage(k === 'tags' ? 'tags' : k);
@@ -499,7 +500,7 @@ export function TaskForm({
       setV(submitValues);
     }
 
-    if (Object.keys(validate(submitValues, mode, lang)).length) return;
+    if (Object.keys(validate(submitValues, lang)).length) return;
     try {
       const afterSave = await onSubmit(submitValues, repeat.enabled ? repeat : undefined);
       savedRef.current = true;

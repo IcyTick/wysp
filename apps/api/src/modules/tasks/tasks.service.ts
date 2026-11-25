@@ -1,6 +1,13 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { TASK_LIMITS, type Paginated, type TagDto, type TaskDto } from '@wysp/shared';
+import {
+  TASK_LIMITS,
+  checkTaskTitle,
+  resolveUniqueTaskTitle,
+  type Paginated,
+  type TagDto,
+  type TaskDto,
+} from '@wysp/shared';
 import { ApiException } from '../../common/api-exception';
 import { formatDate, formatTime, parseDate, parseTime, todayIn } from '../../common/dates';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -22,6 +29,8 @@ import type {
 } from './dto/task.dto';
 import { buildTaskOrderBy, buildTaskWhere } from './task-query';
 import { taskInclude, toTaskDto } from './task.mapper';
+
+const UNDELETE_WINDOW_MS = 7 * 86_400_000;
 
 const nextUpdatedAt = (prev?: Date | null) =>
   new Date(Math.max(Date.now(), (prev?.getTime() ?? 0) + 1));
@@ -144,49 +153,7 @@ export class TasksService {
       baseDefault = `${firstTag} Task`;
     }
 
-    let rawTitle = dto.title?.trim();
-    if (!rawTitle) {
-      rawTitle = baseDefault;
-    }
-    const baseTitle = rawTitle
-      .replace(/^\(\d+\)\s*/, '')
-      .replace(/\s*\(\d+\)$/, '')
-      .trim();
-
-    const existing = await this.prisma.task.findMany({
-      where: {
-        groupId,
-        deletedAt: null,
-      },
-      select: { id: true, title: true },
-    });
-
-    const matches = existing.filter((t) => {
-      const existingBase = t.title
-        .replace(/^\(\d+\)\s*/, '')
-        .replace(/\s*\(\d+\)$/, '')
-        .trim()
-        .toLowerCase();
-      return existingBase === baseTitle.toLowerCase();
-    });
-
-    let finalTitle = rawTitle;
-
-    if (matches.length > 0) {
-      let maxNum = 0;
-      for (const m of matches) {
-        const matchPrefix = m.title.match(/^\((\d+)\)/);
-        const matchSuffix = m.title.match(/\((\d+)\)$/);
-        const matchNum = matchPrefix || matchSuffix;
-        if (matchNum && matchNum[1]) {
-          const n = parseInt(matchNum[1], 10);
-          if (!isNaN(n) && n > maxNum) maxNum = n;
-        }
-      }
-
-      const repeatCount = Math.max(matches.length, maxNum + 1);
-      finalTitle = `${baseTitle} (${repeatCount})`;
-    }
+    const finalTitle = await this.validateAndResolveTitle(groupId, dto.title?.trim() || baseDefault);
 
     const id = await this.prisma.$transaction(async (tx) => {
       const task = await tx.task.create({
@@ -239,7 +206,12 @@ export class TasksService {
     await this.checkReferences(m, task.groupId, dto);
 
     const data: Prisma.TaskUncheckedUpdateInput = {};
-    if (dto.title !== undefined) data.title = dto.title;
+    if (dto.title !== undefined) {
+      data.title = await this.validateAndResolveTitle(task.groupId, dto.title, {
+        excludeId: id,
+        currentTitle: task.title,
+      });
+    }
     if (dto.description !== undefined) data.description = dto.description?.trim() || null;
     if (dto.priority !== undefined) data.priority = dto.priority;
     if (dto.category !== undefined) data.category = dto.category || null;
@@ -337,9 +309,25 @@ export class TasksService {
     });
   }
 
-  /** Undo is unavailable in v0.2. */
-  async undelete(_user: SessionUser, _id: string): Promise<TaskDto> {
-    throw ApiException.forbidden('Undo is unavailable in this version.');
+  /** "Undo" for delete. Possible for 7 days (a scheduled purge removes older rows later). */
+  async undelete(user: SessionUser, id: string): Promise<TaskDto> {
+    const task = await this.prisma.task.findFirst({
+      where: { id },
+      select: { id: true, groupId: true, deletedAt: true, updatedAt: true },
+    });
+    if (!task) throw ApiException.notFound();
+    const m = await this.access.require(user.id, task.groupId);
+    if (!canDeleteTask(m))
+      throw ApiException.forbidden('Only group admins can restore deleted tasks.');
+    if (task.deletedAt) {
+      if (Date.now() - task.deletedAt.getTime() > UNDELETE_WINDOW_MS)
+        throw ApiException.notFound('This task can no longer be restored.');
+      await this.prisma.task.update({
+        where: { id },
+        data: { deletedAt: null, updatedAt: nextUpdatedAt(task.updatedAt) },
+      });
+    }
+    return this.load(id);
   }
 
   // ───────────────────────────── subtasks ─────────────────────────────
@@ -449,6 +437,34 @@ export class TasksService {
 
   // ───────────────────────────── helpers ─────────────────────────────
 
+  private async validateAndResolveTitle(
+    groupId: string,
+    rawTitle: string,
+    opts?: { excludeId?: string; currentTitle?: string | null },
+  ): Promise<string> {
+    const check = checkTaskTitle(rawTitle);
+    if (!check.valid) {
+      if (check.error === 'symbols_only') {
+        throw fieldError('title', 'Task title must contain letters or numbers, not only symbols.');
+      }
+      throw fieldError('title', `Enter a task title (1–${TASK_LIMITS.titleMax} characters).`);
+    }
+    if (opts?.currentTitle && check.trimmed === opts.currentTitle) {
+      return check.trimmed;
+    }
+    const existing = await this.prisma.task.findMany({
+      where: {
+        groupId,
+        deletedAt: null,
+      },
+      select: { id: true, title: true },
+    });
+    const otherTitles = (existing ?? [])
+      .filter((t) => !opts?.excludeId || t.id !== opts.excludeId)
+      .map((t) => t.title);
+    return resolveUniqueTaskTitle(check.trimmed, otherTitles);
+  }
+
   private async todayFor(userId: string): Promise<string> {
     const s = await this.prisma.userSettings.findUnique({
       where: { userId },
@@ -469,6 +485,7 @@ export class TasksService {
         id: true,
         groupId: true,
         assigneeId: true,
+        title: true,
         status: true,
         completedAt: true,
         startDate: true,
