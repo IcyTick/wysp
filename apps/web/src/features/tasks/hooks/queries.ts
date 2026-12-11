@@ -103,9 +103,7 @@ export function removeTaskFromCaches(qc: QueryClient, taskId: string): void {
       if (!removed) return old;
       return {
         ...old,
-        pages: pages.map((p, idx) =>
-          idx === 0 ? { ...p, total: Math.max(0, p.total) } : p,
-        ),
+        pages: pages.map((p, idx) => (idx === 0 ? { ...p, total: Math.max(0, p.total) } : p)),
       };
     },
   );
@@ -238,7 +236,8 @@ export function useSetDone() {
       id: string;
       done: boolean;
       expectedUpdatedAt?: string;
-    }) => (done ? tasksApi.complete(id, expectedUpdatedAt) : tasksApi.restore(id, expectedUpdatedAt)),
+    }) =>
+      done ? tasksApi.complete(id, expectedUpdatedAt) : tasksApi.restore(id, expectedUpdatedAt),
     onSuccess: after,
     onError: (e, vars) => handleTaskWriteError(qc, vars.id, e),
   });
@@ -262,6 +261,10 @@ export function useDeleteTask() {
       handleTaskWriteError(qc, id, e);
     },
   });
+}
+export function useUndeleteTask() {
+  const after = useAfterWrite();
+  return useMutation({ mutationFn: (id: string) => tasksApi.undelete(id), onSuccess: after });
 }
 export function useSubtaskMutations(taskId: string) {
   const after = useAfterWrite();

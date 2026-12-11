@@ -62,6 +62,9 @@ describe('TasksService', () => {
       groupMember: {
         findUnique: jest.fn(),
       },
+      userSettings: {
+        findUnique: jest.fn().mockResolvedValue({ timeZone: 'UTC' }),
+      },
     };
 
     access = {
@@ -128,6 +131,53 @@ describe('TasksService', () => {
   });
 
   describe('create task execution', () => {
+    it('uses the user timezone when assigning the default status at a date boundary', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-10-23T21:00:00.000Z'));
+      prisma.userSettings.findUnique.mockResolvedValue({ timeZone: 'Asia/Tehran' });
+      prisma.task.findMany.mockResolvedValue([]);
+      prisma.task.create.mockResolvedValue({});
+      prisma.task.findFirstOrThrow.mockResolvedValue({
+        id: 'task-timezone-boundary',
+        groupId: 'group-1',
+        creatorId: 'user-1',
+        projectId: null,
+        project: null,
+        assigneeId: null,
+        assignee: null,
+        title: 'Timezone boundary task',
+        description: null,
+        status: 'IN_PROGRESS',
+        priority: 'MEDIUM',
+        category: null,
+        startDate: new Date('2026-10-24T00:00:00.000Z'),
+        startTime: null,
+        dueDate: new Date('2026-10-24T00:00:00.000Z'),
+        dueTime: null,
+        tags: [],
+        subtasks: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        completedAt: null,
+        deletedAt: null,
+      });
+
+      try {
+        await service.create(mockUser, {
+          title: 'Timezone boundary task',
+          startDate: '2026-10-24',
+          dueDate: '2026-10-24',
+        });
+
+        expect(prisma.task.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ status: 'IN_PROGRESS' }),
+          }),
+        );
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('creates a task with custom title and default status TODO', async () => {
       prisma.task.findMany.mockResolvedValue([]);
       const mockCreated = {
@@ -225,9 +275,70 @@ describe('TasksService', () => {
       );
     });
 
-    it('rejects undelete because undo is unavailable in v0.2', async () => {
-      await expect(service.undelete(mockUser, 'task-recent')).rejects.toMatchObject({
-        code: 'FORBIDDEN',
+    it('restores a recently deleted task', async () => {
+      const deletedAt = new Date(Date.now() - 86_400_000);
+      const updatedAt = new Date(Date.now() - 86_400_000);
+      prisma.task.findFirst.mockResolvedValue({
+        id: 'task-recent',
+        groupId: 'group-1',
+        deletedAt,
+        updatedAt,
+      });
+      const restoredAt = new Date();
+      prisma.task.findFirstOrThrow.mockResolvedValue({
+        id: 'task-recent',
+        groupId: 'group-1',
+        creatorId: 'user-1',
+        projectId: null,
+        project: null,
+        assigneeId: null,
+        assignee: null,
+        title: 'Restored task',
+        description: null,
+        status: 'TODO',
+        priority: 'MEDIUM',
+        category: null,
+        startDate: null,
+        startTime: null,
+        dueDate: null,
+        dueTime: null,
+        completedAt: null,
+        deletedAt: null,
+        createdAt: restoredAt,
+        updatedAt: restoredAt,
+        tags: [],
+        subtasks: [],
+      });
+
+      await service.undelete(mockUser, 'task-recent');
+
+      expect(prisma.task.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'task-recent' },
+          data: expect.objectContaining({ deletedAt: null, updatedAt: expect.any(Date) }),
+        }),
+      );
+    });
+
+    it('rejects restoring a task deleted more than seven days ago', async () => {
+      const old = new Date(Date.now() - 8 * 86_400_000);
+      prisma.task.findFirst.mockResolvedValue({
+        id: 'task-old',
+        groupId: 'group-1',
+        deletedAt: old,
+        updatedAt: old,
+      });
+
+      await expect(service.undelete(mockUser, 'task-old')).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+      expect(prisma.task.update).not.toHaveBeenCalled();
+    });
+
+    it('returns not found when restoring an unknown task', async () => {
+      prisma.task.findFirst.mockResolvedValue(null);
+      await expect(service.undelete(mockUser, 'missing')).rejects.toMatchObject({
+        code: 'NOT_FOUND',
       });
     });
 

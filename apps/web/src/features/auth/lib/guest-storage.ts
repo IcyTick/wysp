@@ -127,7 +127,10 @@ export function getGuestSettings(): UserSettingsDto {
     reduceMotion: false,
     alwaysShowFocus: true,
     keyboardShortcuts: true,
-    timeZone: typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' : 'UTC',
+    timeZone:
+      typeof Intl !== 'undefined'
+        ? Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+        : 'UTC',
     updatedAt: new Date().toISOString(),
   };
   return defaults;
@@ -159,11 +162,32 @@ function getStoredTasks(): TaskDto[] {
   return initGuestData().tasks;
 }
 
+function storageWriteErrorMessage(): string {
+  let isFa = false;
+  try {
+    const raw = localStorage.getItem('wysp-ui');
+    if (raw) {
+      const parsed = JSON.parse(raw) as { state?: { language?: string } };
+      isFa = parsed.state?.language === 'fa';
+    }
+  } catch {
+    // Keep the generic English fallback if the language preference cannot be read.
+  }
+
+  return isFa
+    ? 'ذخیره وظیفه در حافظه مرورگر انجام نشد. فضای ذخیره‌سازی را بررسی کنید و دوباره تلاش کنید.'
+    : 'The task could not be saved to browser storage. Check available storage and try again.';
+}
+
+/**
+ * Persist the task collection or fail explicitly. Returning success after a
+ * QuotaExceededError/SecurityError would make the UI report a save that never happened.
+ */
 function saveTasks(tasks: TaskDto[]): void {
   try {
     localStorage.setItem(STORAGE_KEYS.tasks, JSON.stringify(tasks));
   } catch {
-    /* ignore storage access issues */
+    throw new ApiError(500, 'INTERNAL_ERROR', storageWriteErrorMessage());
   }
 }
 
@@ -400,9 +424,7 @@ export function listGuestTasks(q: TaskListQuery): Paginated<TaskDto> {
   // Tag filter
   if (q.tag && q.tag.length > 0) {
     const slugs = q.tag.map((x) => x.replace(/^#/, '').toLowerCase());
-    filtered = filtered.filter((t) =>
-      t.tags.some((tag) => slugs.includes(tag.slug.toLowerCase())),
-    );
+    filtered = filtered.filter((t) => t.tags.some((tag) => slugs.includes(tag.slug.toLowerCase())));
   }
 
   // Due filter
@@ -559,7 +581,53 @@ function validateAndResolveGuestTitle(
   return resolveUniqueTaskTitle(check.trimmed, existingTitles);
 }
 
+function validateGuestTaskDates(input: {
+  startDate?: string | null;
+  startTime?: string | null;
+  dueDate?: string | null;
+  dueTime?: string | null;
+}): void {
+  const fieldError = (field: string, message: string): never => {
+    throw new ApiError(400, 'VALIDATION_FAILED', 'Some fields need your attention.', [
+      { field, messages: [message] },
+    ]);
+  };
+  const isDate = (value: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  };
+  const isTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+
+  if (input.startDate && !isDate(input.startDate))
+    fieldError('startDate', 'Use a valid date (YYYY-MM-DD).');
+  if (input.dueDate && !isDate(input.dueDate))
+    fieldError('dueDate', 'Use a valid date (YYYY-MM-DD).');
+  if (input.startTime && !isTime(input.startTime))
+    fieldError('startTime', 'Use a valid time (HH:mm, 24-hour).');
+  if (input.dueTime && !isTime(input.dueTime))
+    fieldError('dueTime', 'Use a valid time (HH:mm, 24-hour).');
+  if (input.startTime && !input.startDate)
+    fieldError('startTime', 'Add a start date to set a time.');
+  if (input.dueTime && !input.dueDate) fieldError('dueTime', 'Add a due date to set a time.');
+  if (input.startDate && !input.dueDate)
+    fieldError('dueDate', 'Add a due date when a start date is set.');
+  if (input.startDate && input.dueDate && input.startDate > input.dueDate)
+    fieldError('dueDate', 'Due date cannot be earlier than start date.');
+  if (
+    input.startDate &&
+    input.dueDate &&
+    input.startDate === input.dueDate &&
+    input.startTime &&
+    input.dueTime &&
+    input.startTime > input.dueTime
+  ) {
+    fieldError('dueTime', 'Due time cannot be earlier than start time.');
+  }
+}
+
 export function createGuestTask(input: CreateTaskInput): TaskDto {
+  validateGuestTaskDates(input);
   const tasks = getStoredTasks();
   const groupId = input.groupId || 'guest-workspace';
   const resolvedTitle = validateAndResolveGuestTitle(tasks, groupId, input.title ?? '');
@@ -628,11 +696,26 @@ export function createGuestTask(input: CreateTaskInput): TaskDto {
 
 export function updateGuestTask(id: string, patch: UpdateTaskInput): TaskDto {
   const { expectedUpdatedAt, ...fields } = patch;
-  const { tasks, idx, task: prev } = requireActiveGuestTask(id, expectedUpdatedAt, {
+  const {
+    tasks,
+    idx,
+    task: prev,
+  } = requireActiveGuestTask(id, expectedUpdatedAt, {
     deleted: 'This task has been deleted and can no longer be edited.',
     stale:
       'This task was edited since you last loaded it. You cannot save changes on a previous version.',
   });
+  const startDate = fields.startDate !== undefined ? fields.startDate : prev.startDate;
+  const startTime =
+    fields.startDate === null
+      ? null
+      : fields.startTime !== undefined
+        ? fields.startTime
+        : prev.startTime;
+  const dueDate = fields.dueDate !== undefined ? fields.dueDate : prev.dueDate;
+  const dueTime =
+    fields.dueDate === null ? null : fields.dueTime !== undefined ? fields.dueTime : prev.dueTime;
+  validateGuestTaskDates({ startDate, startTime, dueDate, dueTime });
   const projects = getStoredProjects();
   const now = nextIsoAfter(prev.updatedAt);
 
@@ -663,7 +746,7 @@ export function updateGuestTask(id: string, patch: UpdateTaskInput): TaskDto {
   const status = fields.status !== undefined ? fields.status : prev.status;
   let completedAt = prev.completedAt;
   if (fields.status !== undefined) {
-    completedAt = fields.status === 'DONE' ? (prev.completedAt || now) : null;
+    completedAt = fields.status === 'DONE' ? prev.completedAt || now : null;
   }
 
   const resolvedTitle =
@@ -677,6 +760,8 @@ export function updateGuestTask(id: string, patch: UpdateTaskInput): TaskDto {
   const updated: TaskDto = {
     ...prev,
     ...fields,
+    startTime: fields.startDate === null ? null : startTime,
+    dueTime: fields.dueDate === null ? null : dueTime,
     title: resolvedTitle,
     projectId: fields.projectId !== undefined ? fields.projectId : prev.projectId,
     project,
@@ -714,8 +799,19 @@ export function removeGuestTask(id: string, expectedUpdatedAt?: string): void {
   saveTasks(remaining);
 }
 
-export function undeleteGuestTask(_id: string): TaskDto {
-  throw new ApiError(403, 'FORBIDDEN', 'Undo is unavailable in this version.');
+export function undeleteGuestTask(id: string): TaskDto {
+  const deleted = getDeletedTasks();
+  const task = deleted[id];
+  if (!task) throw new ApiError(404, 'NOT_FOUND', 'Task cannot be undeleted');
+
+  delete deleted[id];
+  saveDeletedTasks(deleted);
+
+  const restored = { ...task, updatedAt: nextIsoAfter(task.updatedAt) };
+  const tasks = getStoredTasks();
+  tasks.unshift(restored);
+  saveTasks(tasks);
+  return restored;
 }
 
 export function addGuestSubtask(
@@ -904,7 +1000,8 @@ export function updateGuestProject(id: string, input: UpdateProjectInput): Proje
     ...prev,
     ...input,
     name: input.name !== undefined ? input.name.trim() : prev.name,
-    description: input.description !== undefined ? input.description?.trim() || null : prev.description,
+    description:
+      input.description !== undefined ? input.description?.trim() || null : prev.description,
     color: input.color || prev.color,
     status: input.status || prev.status,
     updatedAt: new Date().toISOString(),

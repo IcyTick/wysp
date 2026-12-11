@@ -2,10 +2,10 @@
   "name": "wysp",
   "version": "0.1.0",
   "private": true,
-  "description": "WYSP \u2014 a little light for what's next. TypeScript monorepo (web + api + shared).",
+  "description": "WYSP — a little light for what's next. TypeScript monorepo (web + api + shared).",
   "packageManager": "pnpm@10.34.9",
   "engines": {
-    "node": ">=22",
+    "node": ">=22.6.0",
     "pnpm": ">=10"
   },
   "scripts": {
@@ -30,7 +30,8 @@
     "db:reset": "pnpm --filter @wysp/api exec prisma migrate reset --force",
     "db:check-drift": "pnpm --filter @wysp/api db:check-drift",
     "db:down": "docker compose down",
-    "postinstall": "pnpm --filter @wysp/shared build"
+    "postinstall": "pnpm --filter @wysp/shared build",
+    "test:phase2": "pnpm --filter @wysp/web test:phase2"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

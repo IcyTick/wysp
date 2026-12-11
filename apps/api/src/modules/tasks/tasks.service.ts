@@ -28,7 +28,10 @@ import type {
   UpdateTaskDto,
 } from './dto/task.dto';
 import { buildTaskOrderBy, buildTaskWhere } from './task-query';
+import { inferInitialTaskStatus } from './task-status';
 import { taskInclude, toTaskDto } from './task.mapper';
+
+const UNDELETE_WINDOW_MS = 7 * 86_400_000;
 
 const nextUpdatedAt = (prev?: Date | null) =>
   new Date(Math.max(Date.now(), (prev?.getTime() ?? 0) + 1));
@@ -130,15 +133,9 @@ export class TasksService {
     }
     await this.checkReferences(m, groupId, dto);
 
-    const todayStr = new Date().toISOString().slice(0, 10);
-    let status = dto.status;
-    if (!status) {
-      if (dto.startDate && dto.dueDate && dto.startDate <= todayStr && todayStr <= dto.dueDate) {
-        status = 'IN_PROGRESS';
-      } else {
-        status = 'TODO';
-      }
-    }
+    const todayStr = await this.todayFor(user.id);
+    const status =
+      dto.status ?? inferInitialTaskStatus(dto.startDate, dto.dueDate, todayStr);
 
     const cat = dto.category?.trim();
     const firstTag = dto.tags?.[0]?.trim() || '';
@@ -151,7 +148,10 @@ export class TasksService {
       baseDefault = `${firstTag} Task`;
     }
 
-    const finalTitle = await this.validateAndResolveTitle(groupId, dto.title?.trim() || baseDefault);
+    const finalTitle = await this.validateAndResolveTitle(
+      groupId,
+      dto.title?.trim() || baseDefault,
+    );
 
     const id = await this.prisma.$transaction(async (tx) => {
       const task = await tx.task.create({
@@ -307,9 +307,25 @@ export class TasksService {
     });
   }
 
-  /** Undo is unavailable in v0.2. */
-  async undelete(_user: SessionUser, _id: string): Promise<TaskDto> {
-    throw ApiException.forbidden('Undo is unavailable in this version.');
+  /** Restore a soft-deleted task within the seven-day undo window. */
+  async undelete(user: SessionUser, id: string): Promise<TaskDto> {
+    const task = await this.prisma.task.findFirst({
+      where: { id },
+      select: { id: true, groupId: true, deletedAt: true, updatedAt: true },
+    });
+    if (!task) throw ApiException.notFound();
+    const membership = await this.access.require(user.id, task.groupId);
+    if (!canDeleteTask(membership))
+      throw ApiException.forbidden('Only group admins can restore deleted tasks.');
+    if (task.deletedAt) {
+      if (Date.now() - task.deletedAt.getTime() > UNDELETE_WINDOW_MS)
+        throw ApiException.notFound('This task can no longer be restored.');
+      await this.prisma.task.update({
+        where: { id },
+        data: { deletedAt: null, updatedAt: nextUpdatedAt(task.updatedAt) },
+      });
+    }
+    return this.load(id);
   }
 
   // ───────────────────────────── subtasks ─────────────────────────────

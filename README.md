@@ -12,25 +12,20 @@ This README covers the current product scope, local development setup, startup c
 
 WYSP is organized around a simple planning workflow: review current and upcoming tasks, create a task with a due date, and update its completion status.
 
-### Current web functionality
+### Evaluated v0.2 functionality
 
-- **Today:** view tasks scheduled for the current day.
-- **Upcoming:** view upcoming tasks in a list.
-- **Task creation:** create tasks and assign due dates.
-- **Task completion:** mark tasks as complete.
-- **Task status:** change a task's status from its detail view.
-- **Anonymous workspace:** visitors without a signed-in session receive a private anonymous workspace.
+The university Phase 2 test scope is intentionally limited to the functionality presented for v0.2:
 
-### Current limitations
+- **Today:** view tasks relevant to the current day.
+- **Task list:** view the available task list and open task details.
+- **Task CRUD:** create, view, edit, and delete tasks.
+- **Task properties:** title, description, start date/time, end date/time, and status.
+- **Task status:** change the task status.
+- **Drag interaction:** drag a task and use the presented drop interaction.
+- **Settings:** change the interface language between English and Persian.
+- **Anonymous/local workspace:** the evaluated flow does not require signing in; task data is stored in browser local storage.
 
-The following features are **not currently available in the web interface**:
-
-- Editing or deleting tasks
-- Search
-- Filtering and sorting
-- Calendar view
-
-The API contains additional task-management operations intended to support later interface work. Refer to [Implementation status](docs/IMPLEMENTATION_STATUS.md) for the most accurate feature-by-feature status.
+Other routes and capabilities present elsewhere in the repository are outside the v0.2 Phase 2 test scope. They are not treated as delivered features merely because related code or API endpoints exist.
 
 ## 2. Technology stack
 
@@ -48,16 +43,17 @@ The API contains additional task-management operations intended to support later
 
 Install the following before starting the project:
 
-- **Node.js 22 or newer**
+- **Node.js 22.6 or newer**
 - **pnpm 10 or newer** — the repository pins its package-manager version in `package.json`; Corepack is recommended.
 - **Docker with Docker Compose** — Docker must be running and accessible to your user.
+- **Windows:** Windows PowerShell 5.1 or newer and Docker Desktop. Keep Docker Desktop running while the application is in use.
 - **Linux only:** Konsole and `xdg-open` are required by `dev.sh`, which opens terminal windows and the browser automatically.
 
-> `dev.sh` is Linux-specific. On Windows, use the PowerShell startup procedure in Section 5. Docker Desktop should remain running while the application is in use.
+> Use `dev.sh` on Linux and `dev.ps1` on Windows. Both launchers prepare the local environment and start the API and web application.
 
 ## 4. First-time setup
 
-Run the commands from the repository root.
+Run the commands from the repository root. On Windows, you can use the `dev.ps1` launcher in Section 5; it creates missing environment files, installs dependencies when needed, starts PostgreSQL, generates Prisma Client, applies committed migrations, builds the shared package, and opens the API and web application in separate PowerShell windows.
 
 ### 4.1 Enable Corepack and install dependencies
 
@@ -131,20 +127,30 @@ bash ./dev.sh
 
 The launcher checks prerequisites and configuration, starts PostgreSQL, opens separate Konsole windows for the API and web application, and opens the web application in a browser.
 
-### Option B: Windows PowerShell
+### Option B: Windows PowerShell launcher
 
-`dev.sh` depends on Linux utilities and is not intended for Windows. Complete the first-time setup first, keep Docker Desktop running, and open two PowerShell windows at the repository root.
-
-**PowerShell window 1 — API**
+From the repository root, keep Docker Desktop running and execute:
 
 ```powershell
-pnpm dev:api
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\\dev.ps1
 ```
 
-**PowerShell window 2 — web application**
+The script checks Node.js, pnpm, Docker and Docker Compose; creates missing `.env` files without overwriting existing ones; installs dependencies if `node_modules` is missing; starts PostgreSQL; generates Prisma Client; applies committed migrations; builds the shared package; and opens separate PowerShell windows for the API and web application. It then opens the web application in your browser.
+
+Optional switches:
 
 ```powershell
-pnpm dev:web
+.\\dev.ps1 -NoBrowser
+.\\dev.ps1 -SkipInstall
+```
+
+`-NoBrowser` skips opening the browser. `-SkipInstall` skips `pnpm install` (use it only when dependencies are already installed).
+
+To stop the API and web application, press `Ctrl+C` in their respective PowerShell windows or close those windows. Stop PostgreSQL separately with:
+
+```powershell
+pnpm db:down
 ```
 
 ### Local addresses
@@ -165,6 +171,7 @@ Run these from the repository root.
 | ------------------ | --------------------------------------------------------------- |
 | `pnpm check`       | Run formatting checks, linting, type-checking, and build checks |
 | `pnpm test`        | Run the API test suite                                          |
+| `pnpm test:phase2` | Run the v0.2 Phase 2 web tests                                  |
 | `pnpm db:up`       | Start the PostgreSQL container                                  |
 | `pnpm db:down`     | Stop the PostgreSQL container                                   |
 | `pnpm db:generate` | Generate Prisma Client                                          |
@@ -226,6 +233,7 @@ The `docs/` directory contains the project design and implementation notes:
 6. [Backend foundation](docs/06-backend-foundation.md)
 7. [Task management](docs/07-task-management.md)
 8. [Implementation status](docs/IMPLEMENTATION_STATUS.md)
+9. [Phase 2 quality assessment and test report](docs/phase2/README.md)
 
 ## 9. Preparing a source-code submission
 
@@ -260,25 +268,19 @@ _چراغ کوچکی برای قدم بعدی._
 
 ویسپ بر یک جریان سادهٔ برنامه‌ریزی متمرکز است: مشاهدهٔ کارهای امروز و آینده، ایجاد کار همراه با تاریخ سررسید و به‌روزرسانی وضعیت انجام آن.
 
-### قابلیت‌های فعلی رابط وب
+### قابلیت‌های ارزیابی‌شده در نسخهٔ v0.2
 
-- **امروز:** مشاهدهٔ کارهای مربوط به روز جاری
-- **آینده:** مشاهدهٔ کارهای پیشِ‌رو در قالب فهرست
-- **ایجاد کار:** ثبت کار و تعیین تاریخ سررسید
-- **تکمیل کار:** علامت‌گذاری کار به‌عنوان انجام‌شده
-- **تغییر وضعیت:** تغییر وضعیت کار از صفحهٔ جزئیات
-- **فضای کاری ناشناس:** بازدیدکنندگانی که نشست ورود ندارند، یک فضای کاری ناشناس و خصوصی دریافت می‌کنند.
+دامنهٔ آزمون فاز دوم دانشگاه به قابلیت‌هایی محدود شده است که در نسخهٔ v0.2 به کاربر ارائه شده‌اند:
 
-### محدودیت‌های فعلی
+- **امروز و فهرست وظایف:** مشاهدهٔ وظایف امروز و فهرست وظایف
+- **مدیریت وظیفه:** ایجاد، مشاهدهٔ جزئیات، ویرایش و حذف
+- **مشخصات وظیفه:** عنوان، توضیحات، تاریخ و ساعت شروع، تاریخ و ساعت پایان و وضعیت
+- **تغییر وضعیت:** به‌روزرسانی وضعیت وظیفه
+- **تعامل کشیدن و رهاکردن:** Drag & Drop وظیفه
+- **تنظیمات:** تغییر زبان رابط بین فارسی و انگلیسی
+- **فضای کاری محلی و ناشناس:** جریان ارزیابی‌شده نیازمند ورود نیست و اطلاعات وظایف در localStorage مرورگر نگهداری می‌شوند.
 
-موارد زیر در حال حاضر در رابط وب در دسترس نیستند:
-
-- ویرایش یا حذف کار
-- جست‌وجو
-- فیلتر و مرتب‌سازی
-- نمایش تقویمی
-
-API از عملیات مدیریتی بیشتری برای پشتیبانی از مراحل بعدی توسعهٔ رابط کاربری برخوردار است. برای مشاهدهٔ وضعیت دقیق هر قابلیت، به فایل [وضعیت پیاده‌سازی](docs/IMPLEMENTATION_STATUS.md) مراجعه کنید.
+قابلیت‌های دیگر موجود در بخش‌هایی از مخزن، صرفاً به دلیل وجود کد یا endpoint وارد دامنهٔ آزمون v0.2 نشده‌اند.
 
 ## ۲. فناوری‌های مورد استفاده
 
@@ -299,13 +301,14 @@ API از عملیات مدیریتی بیشتری برای پشتیبانی از
 - **Node.js نسخهٔ ۲۲ یا جدیدتر**
 - **pnpm نسخهٔ ۱۰ یا جدیدتر**؛ نسخهٔ مورد استفادهٔ پروژه در `package.json` مشخص شده است. استفاده از Corepack پیشنهاد می‌شود.
 - **Docker به‌همراه Docker Compose**؛ سرویس Docker باید در حال اجرا باشد و کاربر به آن دسترسی داشته باشد.
+- **در ویندوز:** Windows PowerShell 5.1 یا جدیدتر و Docker Desktop.
 - **در لینوکس:** ابزارهای Konsole و `xdg-open` برای اسکریپت `dev.sh` لازم هستند؛ این اسکریپت پنجره‌های ترمینال و مرورگر را به‌صورت خودکار باز می‌کند.
 
-> اسکریپت `dev.sh` مخصوص لینوکس است. در ویندوز باید از روش اجرای PowerShell در بخش ۵ استفاده کنید. هنگام استفاده از برنامه، Docker Desktop باید روشن بماند.
+> در لینوکس از `dev.sh` و در ویندوز از `dev.ps1` استفاده کنید. هر دو اسکریپت محیط محلی را آماده کرده و API و برنامهٔ وب را اجرا می‌کنند. هنگام استفاده از برنامه، Docker Desktop باید روشن بماند.
 
 ## ۴. راه‌اندازی اولیه
 
-تمام دستورها را از ریشهٔ مخزن پروژه اجرا کنید.
+تمام دستورها را از ریشهٔ مخزن پروژه اجرا کنید. در ویندوز می‌توانید به‌جای اجرای دستی مراحل زیر از اسکریپت `dev.ps1` در بخش ۵ استفاده کنید؛ این اسکریپت فایل‌های محیطیِ موجودنباشد را می‌سازد، در صورت نیاز وابستگی‌ها را نصب می‌کند، PostgreSQL را اجرا می‌کند، Prisma Client و مهاجرت‌ها را آماده می‌کند، بستهٔ مشترک را می‌سازد و API و برنامهٔ وب را در دو پنجرهٔ PowerShell باز می‌کند.
 
 ### ۴.۱. فعال‌سازی Corepack و نصب وابستگی‌ها
 
@@ -379,20 +382,30 @@ bash ./dev.sh
 
 این اسکریپت پیش‌نیازها و تنظیمات را بررسی می‌کند، PostgreSQL را اجرا می‌کند، پنجره‌های جداگانهٔ Konsole را برای API و برنامهٔ وب باز می‌کند و برنامهٔ وب را در مرورگر نمایش می‌دهد.
 
-### روش دوم: اجرای دستی در Windows PowerShell
+### روش دوم: اجرای خودکار در Windows PowerShell
 
-اسکریپت `dev.sh` به ابزارهای لینوکس وابسته است و برای ویندوز طراحی نشده است. ابتدا مراحل راه‌اندازی اولیه را کامل کنید و Docker Desktop را روشن نگه دارید. سپس دو پنجرهٔ PowerShell را در ریشهٔ پروژه باز کنید.
-
-**پنجرهٔ اول PowerShell — اجرای API**
+Docker Desktop را روشن نگه دارید و از ریشهٔ مخزن، دستورهای زیر را اجرا کنید:
 
 ```powershell
-pnpm dev:api
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\\dev.ps1
 ```
 
-**پنجرهٔ دوم PowerShell — اجرای برنامهٔ وب**
+اسکریپت نسخهٔ Node.js، pnpm و Docker را بررسی می‌کند؛ فایل‌های محیطیِ موجودنباشد را بدون بازنویسی فایل‌های فعلی می‌سازد؛ در صورت نبودن `node_modules` وابستگی‌ها را نصب می‌کند؛ PostgreSQL را اجرا می‌کند؛ Prisma Client را می‌سازد و مهاجرت‌های ثبت‌شده را اعمال می‌کند؛ سپس بستهٔ مشترک را ساخته و API و برنامهٔ وب را در دو پنجرهٔ جداگانهٔ PowerShell اجرا می‌کند. در پایان، برنامهٔ وب را در مرورگر باز می‌کند.
+
+گزینه‌های اختیاری:
 
 ```powershell
-pnpm dev:web
+.\\dev.ps1 -NoBrowser
+.\\dev.ps1 -SkipInstall
+```
+
+گزینهٔ `-NoBrowser` از بازشدن خودکار مرورگر جلوگیری می‌کند. گزینهٔ `-SkipInstall` نصب وابستگی‌ها را رد می‌کند و فقط زمانی استفاده شود که وابستگی‌ها از قبل نصب شده باشند.
+
+برای توقف API و برنامهٔ وب، در پنجرهٔ مربوط به هرکدام `Ctrl+C` را فشار دهید یا پنجره را ببندید. برای توقف PostgreSQL جداگانه اجرا کنید:
+
+```powershell
+pnpm db:down
 ```
 
 ### نشانی سرویس‌ها
@@ -413,6 +426,7 @@ pnpm dev:web
 | ------------------ | ----------------------------------------- |
 | `pnpm check`       | بررسی قالب‌بندی، lint، صحت نوع‌ها و build |
 | `pnpm test`        | اجرای مجموعهٔ آزمون‌های API               |
+| `pnpm test:phase2` | اجرای آزمون‌های فاز دوم نسخهٔ v0.2        |
 | `pnpm db:up`       | اجرای کانتینر PostgreSQL                  |
 | `pnpm db:down`     | متوقف‌کردن کانتینر PostgreSQL             |
 | `pnpm db:generate` | ساخت Prisma Client                        |
@@ -491,3 +505,23 @@ pnpm --filter @wysp/shared build
 در مقابل، فایل‌های لازم برای بازسازی محیط باید حفظ شوند؛ از جمله `package.json`، فایل `pnpm-lock.yaml`، تنظیمات workspace، کدهای منبع، schema و migrationهای Prisma، تنظیمات Docker Compose، مستندات و فایل‌های نمونهٔ `.env.example`.
 
 ساختار پوشه‌ها را در ZIP حفظ کنید تا استاد بتواند فایل را استخراج کند و با مطالعهٔ این راهنما، وابستگی‌ها را با `pnpm install` نصب و پروژه را اجرا کند.
+
+## Windows setup and launch
+
+On Windows, install Node.js 22.6+, pnpm 10+, and Docker Desktop, then open Docker Desktop and wait for its engine to start. From the repository root, run PowerShell and execute:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\dev.ps1
+```
+
+The script creates missing `.env` files from the provided examples (it never overwrites existing ones), installs dependencies when `node_modules` is absent, starts PostgreSQL, generates Prisma Client, applies the committed migrations, builds the shared package, and opens separate PowerShell windows for the API and web app. It then opens `http://localhost:5173` in your browser. API documentation is available at `http://localhost:3000/api/docs`.
+
+Optional switches:
+
+```powershell
+.\dev.ps1 -SkipInstall   # Skip automatic pnpm install
+.\dev.ps1 -NoBrowser    # Do not open the browser automatically
+```
+
+To stop the API and web apps, press `Ctrl+C` in their respective PowerShell windows. PostgreSQL remains running; stop it with `pnpm db:down`. The script uses `pnpm db:deploy`, which applies committed migrations without resetting the database.

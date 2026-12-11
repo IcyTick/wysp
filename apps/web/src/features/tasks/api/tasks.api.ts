@@ -20,17 +20,12 @@ export const tasksApi = {
   create: (input: CreateTaskInput) => post<TaskDto>('/v1/tasks', input),
   update: (id: string, input: UpdateTaskInput) => patch<TaskDto>(`/v1/tasks/${id}`, input),
   complete: (id: string, expectedUpdatedAt?: string) =>
-    post<TaskDto>(
-      `/v1/tasks/${id}/complete`,
-      expectedUpdatedAt ? { expectedUpdatedAt } : {},
-    ),
+    post<TaskDto>(`/v1/tasks/${id}/complete`, expectedUpdatedAt ? { expectedUpdatedAt } : {}),
   restore: (id: string, expectedUpdatedAt?: string) =>
-    post<TaskDto>(
-      `/v1/tasks/${id}/restore`,
-      expectedUpdatedAt ? { expectedUpdatedAt } : {},
-    ),
+    post<TaskDto>(`/v1/tasks/${id}/restore`, expectedUpdatedAt ? { expectedUpdatedAt } : {}),
   remove: (id: string, expectedUpdatedAt?: string) =>
     del(`/v1/tasks/${id}${toSearch({ expectedUpdatedAt })}`),
+  undelete: (id: string) => post<TaskDto>(`/v1/tasks/${id}/undelete`),
   addSubtask: (id: string, title: string, expectedUpdatedAt?: string) =>
     post<TaskDto>(`/v1/tasks/${id}/subtasks`, {
       title,

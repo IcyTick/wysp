@@ -1,0 +1,48 @@
+=== یادداشت نسخه شواهد ===
+این فایل snapshot مرحله آماده‌سازی اولیه است و با اجرای نهایی گروه به‌روزرسانی شده است.
+نتایج نهایی معتبر در فایل «شواهد/نتایج-نهایی-اجرای-گروه.md» و «06-گزارش-نهایی/گزارش-اجرای-آزمون.md» ثبت شده‌اند.
+برای آمار نهایی، فایل‌های مذکور مرجع هستند؛ از اعداد قدیمی این snapshot برای جمع‌بندی استفاده نکنید.
+
+WYSP v0.2 — خلاصه شواهد اجرای نهایی در سیستم گروه
+منبع: خروجی‌های ترمینال ارسال‌شده توسط آزمون‌کننده گروه در گفت‌وگو، 2026-12-10.
+این فایل خلاصه مستند نتایج است، نه نسخه خام کامل stdout.
+
+[Timezone focused Jest]
+Command:
+pnpm --filter @wysp/api exec jest --runInBand --runTestsByPath src/modules/tasks/tasks.service.spec.ts -t "uses the user timezone"
+Result: PASS; 1 passed, 14 skipped (به علت فیلتر -t)، 1 suite passed.
+
+[Full API/Jest + PostgreSQL]
+Command:
+pnpm test
+Result: PASS; 13 test suites passed; 160 tests passed; 0 failed.
+Database: Docker Compose PostgreSQL container reported Healthy. Test harness rebuilt the test database from five migrations:
+20261031000000_init
+20261031000100_integrity_checks
+20261101000000_task_soft_delete
+20261110000000_task_start_date
+20261115000000_more_project_colors
+Non-failing console output: expected Prisma errors from negative test cases (foreign-key and unique-email constraints); the corresponding suites passed. pg client deprecation warning was printed.
+
+[Dedicated Phase 2 frontend tests]
+Command:
+pnpm test:phase2
+Result: PASS; 4 suites; 32 tests; 32 passed; 0 failed.
+The run printed Zustand persistence warnings about storage unavailable. TC-INT-02 nevertheless passed after the test setup correction. The warning is recorded as non-blocking test-environment output.
+
+[General frontend tests]
+Command:
+pnpm --filter @wysp/web test
+Result: PASS; 12 suites; 51 tests; 51 passed; 0 failed.
+
+[Static and build checks]
+pnpm lint: 0 errors, 1 warning at apps/web/src/shared/ui/Field.tsx:47 (react-refresh/only-export-components).
+pnpm typecheck: PASS; shared, web, api completed.
+pnpm build: PASS; shared, api, web completed; Vite production build completed.
+pnpm format:check: FAIL; Prettier reported 83 files needing formatting. pnpm check therefore stopped at format:check and must not be reported as fully passing.
+
+[Packaging]
+User-reported package-wysp.sh result: wysp.zip, 9.0 MB, 462 files; archive integrity check successful. The final deliverable ZIP is repackaged after Persian documentation updates.
+
+[Manual browser testing]
+17 scenarios reported successful by the group tester and recorded in the browser test form. This is user-reported execution evidence, not independently rerun by the documentation author.

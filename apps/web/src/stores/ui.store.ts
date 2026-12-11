@@ -8,7 +8,7 @@ export type Language = 'en' | 'fa';
  * Client-only UI state. Server data belongs in TanStack Query, never here.
  * Persisted key "wysp-ui" is also read by the inline script in index.html to avoid a theme flash.
  */
-interface UiState {
+export interface UiState {
   theme: ThemePreference;
   language: Language;
   sidebarCollapsed: boolean;

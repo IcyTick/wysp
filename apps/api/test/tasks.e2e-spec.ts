@@ -197,6 +197,13 @@ describe('tasks API', () => {
       expect((await api(olive).get(`/tasks/${t.id}`)).status).toBe(404);
       expect((await api(maya).get(`/tasks/${t.id}`)).status).toBe(404); // personal tasks are private
       expect((await api(jamie).get('/tasks/not-a-uuid')).status).toBe(404);
+      expect(
+        (
+          await api(jamie).patch('/tasks/00000000-0000-4000-8000-000000000000', {
+            title: 'Missing task',
+          })
+        ).status,
+      ).toBe(404);
       expect((await ctx.http().get(`/api/v1/tasks/${t.id}`)).status).toBe(401);
     });
   });

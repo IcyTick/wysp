@@ -131,7 +131,7 @@ describe('guest mode & local device storage', () => {
     assert.strictEqual(restored.status, 'TODO');
     assert.strictEqual(restored.completedAt, null);
 
-    // Delete task and confirm undo/undelete is unavailable
+    // Delete task, verify it is hidden, then restore it through Undo.
     removeGuestTask(created.id);
     assert.throws(
       () => getGuestTask(created.id),
@@ -149,9 +149,13 @@ describe('guest mode & local device storage', () => {
       () => removeGuestTask(created.id),
       (err: any) => err.status === 404 && err.code === 'TASK_DELETED',
     );
+    const undeleted = undeleteGuestTask(created.id);
+    assert.strictEqual(undeleted.id, created.id);
+    assert.strictEqual(getGuestTask(created.id).title, updated.title);
+    assert.ok(listGuestTasks({}).items.some((task) => task.id === created.id));
     assert.throws(
-      () => undeleteGuestTask(created.id),
-      (err: any) => err.status === 403 && err.code === 'FORBIDDEN',
+      () => undeleteGuestTask('missing-task'),
+      (err: any) => err.status === 404 && err.code === 'NOT_FOUND',
     );
 
     // Reject actions on previous version of an edited task

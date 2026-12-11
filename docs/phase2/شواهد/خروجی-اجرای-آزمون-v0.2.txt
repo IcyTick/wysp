@@ -1,0 +1,22 @@
+=== یادداشت نسخه شواهد ===
+این فایل snapshot مرحله آماده‌سازی اولیه است و با اجرای نهایی گروه به‌روزرسانی شده است.
+نتایج نهایی معتبر در فایل «شواهد/نتایج-نهایی-اجرای-گروه.md» و «06-گزارش-نهایی/گزارش-اجرای-آزمون.md» ثبت شده‌اند.
+برای آمار نهایی، فایل‌های مذکور مرجع هستند؛ از اعداد قدیمی این snapshot برای جمع‌بندی استفاده نکنید.
+
+FINAL PHASE 2 TEST RUN SUMMARY
+
+Source: user-provided output of `pnpm test:phase2` on the group's Linux environment.
+
+ℹ tests 32
+ℹ suites 4
+ℹ pass 32
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+
+The run included 16 detailed Functional Suitability task tests, 2 supplementary smoke tests, 8 Interaction Capability tests, and 6 Reliability tests.
+
+Non-blocking warning printed by Zustand persist middleware:
+Unable to update item 'wysp-ui', the given storage is currently unavailable.
+
+Despite the warning, TC-INT-02 passed and the runner exited successfully. This summary records the user-provided final run; it is not the full raw TAP transcript.

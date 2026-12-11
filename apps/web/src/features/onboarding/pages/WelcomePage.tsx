@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { paths } from '@/app/router/paths';
-import spiritSvg from '@/assets/wysp-spirit.svg';
 import { Button, Card, Icon, Logo, ThemeToggle } from '@/shared/ui';
 import { useT } from '@/shared/lib/i18n';
 import { useLoginAsGuest } from '@/features/auth/api/session';

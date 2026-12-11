@@ -13,6 +13,7 @@ import {
   taskKeys,
   useDeleteTask,
   useSetDone,
+  useUndeleteTask,
   useUpdateTask,
 } from './queries';
 import { useOpenTask } from './useOpenTask';
@@ -32,6 +33,8 @@ export function useTaskActions() {
   const setDone = useSetDone();
   const update = useUpdateTask();
   const remove = useDeleteTask();
+  const undelete = useUndeleteTask();
+  const undoLabel = lang === 'fa' ? 'واگرد' : 'Undo';
 
   const fail = useCallback(
     (fallbackTitle: string, taskId?: string) => (e: unknown) => {
@@ -48,7 +51,8 @@ export function useTaskActions() {
         if (
           isTaskDeletedError(e) &&
           taskId &&
-          (openTaskId === taskId || new URLSearchParams(window.location.search).get('task') === taskId)
+          (openTaskId === taskId ||
+            new URLSearchParams(window.location.search).get('task') === taskId)
         ) {
           closeOpenTask();
         }
@@ -114,12 +118,22 @@ export function useTaskActions() {
               title: lang === 'fa' ? 'وظیفه حذف شد' : 'Task deleted',
               description:
                 lang === 'fa' ? `وظیفه «${task.title}» حذف شد.` : `${task.title} was removed.`,
+              action: {
+                label: undoLabel,
+                onClick: () =>
+                  undelete.mutate(task.id, {
+                    onError: fail(
+                      lang === 'fa' ? 'بازگردانی وظیفه ناموفق بود' : 'Couldn’t restore the task',
+                      task.id,
+                    ),
+                  }),
+              },
             });
           },
           onError: fail('Couldn’t delete the task', task.id),
         },
       ),
-    [remove, openTaskId, closeOpenTask, toast, fail, lang],
+    [remove, openTaskId, closeOpenTask, toast, fail, lang, undoLabel, undelete],
   );
 
   const edit = useCallback(

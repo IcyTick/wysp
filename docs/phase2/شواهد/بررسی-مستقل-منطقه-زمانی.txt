@@ -1,0 +1,16 @@
+# شاهد رگرسیون منطقه زمانی
+
+## اجرای helper مستقل
+
+شواهد قبلی helperهای تاریخ/وضعیت در این پروژه نگهداری شده‌اند؛ آن‌ها از آزمون مستقیم سرویس تفکیک می‌شوند.
+
+## اجرای نهایی گروه
+
+- آزمون هدفمند Jest در `apps/api/src/modules/tasks/tasks.service.spec.ts` با عنوان `uses the user timezone when assigning the default status at a date boundary` اجرا شد.
+- نتیجه: ۱ suite، ۱ آزمون موفق، ۰ ناموفق؛ ۱۴ آزمون دیگر همان فایل به علت فیلتر نام آزمون skipped شدند.
+- مجموعه کامل API نیز ۱۳ suite و ۱۶۰ آزمون موفق داشت و شامل همین آزمون timezone است.
+- کد `TasksService.create` تاریخ امروز را با `await this.todayFor(user.id)` دریافت می‌کند و وضعیت اولیه را از `inferInitialTaskStatus` تعیین می‌کند.
+
+## نتیجه
+
+نقص تاریخی اختلاف UTC و تاریخ محلی کاربر اصلاح شده و آزمون مستقیم مرز منطقه زمانی و مجموعه کامل API در محیط گروه موفق اجرا شده‌اند.
