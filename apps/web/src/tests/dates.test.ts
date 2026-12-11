@@ -48,6 +48,12 @@ describe('dates utility library', () => {
     it('returns null for past dates before yesterday', () => {
       assert.strictEqual(relativeDay('2026-11-10', baseToday), null);
     });
+
+    it('handles month/year boundaries and Persian labels', () => {
+      assert.strictEqual(relativeDay('2026-01-01', '2025-12-31'), 'Tomorrow');
+      assert.strictEqual(relativeDay('2025-12-31', '2026-01-01'), 'Yesterday');
+      assert.strictEqual(relativeDay('2026-11-16', baseToday, 'fa'), 'فردا');
+    });
   });
 
   describe('date arithmetic', () => {
@@ -64,11 +70,14 @@ describe('dates utility library', () => {
     it('addMonthsToDate handles end-of-month clamping', () => {
       // Jan 31 + 1 month should clamp to Feb 28 in a non-leap year (2025)
       assert.strictEqual(addMonthsToDate('2025-01-31', 1), '2025-02-28');
+      assert.strictEqual(addMonthsToDate('2024-01-31', 1), '2024-02-29');
+      assert.strictEqual(addMonthsToDate('2025-01-31', -1), '2024-12-31');
     });
 
     it('addYearsToDate handles leap year to non-leap year', () => {
       // 2024 is leap (Feb 29), +1 year should be 2025-02-28
       assert.strictEqual(addYearsToDate('2024-02-29', 1), '2025-02-28');
+      assert.strictEqual(addYearsToDate('2024-02-29', -1), '2023-02-28');
     });
   });
 
@@ -145,6 +154,16 @@ describe('dates utility library', () => {
     it('returns hours for activity earlier today', () => {
       const now = Date.now();
       assert.strictEqual(timeAgo(new Date(now - 7_200_000).toISOString(), now), '2 hr ago');
+    });
+
+    it('handles exact unit boundaries and future timestamps', () => {
+      const now = Date.parse('2026-11-25T12:00:00.000Z');
+      const ago = (ms: number) => new Date(now - ms).toISOString();
+      assert.strictEqual(timeAgo(ago(60_000), now), '1 min ago');
+      assert.strictEqual(timeAgo(ago(60 * 60_000), now), '1 hr ago');
+      assert.strictEqual(timeAgo(ago(24 * 60 * 60_000), now), 'Yesterday');
+      assert.strictEqual(timeAgo(ago(48 * 60 * 60_000), now), '2 days ago');
+      assert.strictEqual(timeAgo(ago(-60_000), now), 'Just now');
     });
 
     it('returns Persian text and Persian numbers for timeAgo in Persian', () => {

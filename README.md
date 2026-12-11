@@ -161,17 +161,22 @@ Stop each running process with `Ctrl+C` in its terminal window. To stop the Post
 
 Run these from the repository root.
 
-| Command            | Purpose                                                         |
-| ------------------ | --------------------------------------------------------------- |
-| `pnpm check`       | Run formatting checks, linting, type-checking, and build checks |
-| `pnpm test`        | Run the API test suite                                          |
-| `pnpm db:up`       | Start the PostgreSQL container                                  |
-| `pnpm db:down`     | Stop the PostgreSQL container                                   |
-| `pnpm db:generate` | Generate Prisma Client                                          |
-| `pnpm db:migrate`  | Apply database migrations                                       |
-| `pnpm db:status`   | Show database migration status                                  |
-| `pnpm db:seed`     | Load development seed data                                      |
-| `pnpm db:studio`   | Open Prisma Studio                                              |
+| Command                                 | Purpose                                                         |
+| --------------------------------------- | --------------------------------------------------------------- |
+| `pnpm check`                            | Run formatting checks, linting, type-checking, and build checks |
+| `pnpm test`                             | Run the API test suite                                          |
+| `pnpm test:web`                         | Run web unit and utility tests                                  |
+| `pnpm test:browser`                     | Build the web app and run Chromium guest/sidebar/logo checks    |
+| `pnpm test:all`                         | Run API, web, and browser suites                                |
+| `pnpm --filter @wysp/web verify:tasks`  | Run seeded task UI checks against the live stack                |
+| `pnpm --filter @wysp/web verify:groups` | Run seeded group/project UI checks against the live stack       |
+| `pnpm db:up`                            | Start the PostgreSQL container                                  |
+| `pnpm db:down`                          | Stop the PostgreSQL container                                   |
+| `pnpm db:generate`                      | Generate Prisma Client                                          |
+| `pnpm db:migrate`                       | Apply database migrations                                       |
+| `pnpm db:status`                        | Show database migration status                                  |
+| `pnpm db:seed`                          | Load development seed data                                      |
+| `pnpm db:studio`                        | Open Prisma Studio                                              |
 
 ## 7. Troubleshooting
 
@@ -409,17 +414,20 @@ pnpm dev:web
 
 دستورهای زیر از ریشهٔ مخزن اجرا می‌شوند.
 
-| دستور              | کاربرد                                    |
-| ------------------ | ----------------------------------------- |
-| `pnpm check`       | بررسی قالب‌بندی، lint، صحت نوع‌ها و build |
-| `pnpm test`        | اجرای مجموعهٔ آزمون‌های API               |
-| `pnpm db:up`       | اجرای کانتینر PostgreSQL                  |
-| `pnpm db:down`     | متوقف‌کردن کانتینر PostgreSQL             |
-| `pnpm db:generate` | ساخت Prisma Client                        |
-| `pnpm db:migrate`  | اعمال مهاجرت‌های پایگاه داده              |
-| `pnpm db:status`   | نمایش وضعیت مهاجرت‌های پایگاه داده        |
-| `pnpm db:seed`     | افزودن داده‌های نمونهٔ توسعه              |
-| `pnpm db:studio`   | اجرای Prisma Studio                       |
+| دستور               | کاربرد                                    |
+| ------------------- | ----------------------------------------- |
+| `pnpm check`        | بررسی قالب‌بندی، lint، صحت نوع‌ها و build |
+| `pnpm test`         | اجرای مجموعهٔ آزمون‌های API               |
+| `pnpm test:web`     | اجرای آزمون‌های واحد و ابزارهای وب        |
+| `pnpm test:browser` | ساخت برنامه و اجرای بررسی‌های Chromium    |
+| `pnpm test:all`     | اجرای مجموعه‌های API، وب و مرورگر         |
+| `pnpm db:up`        | اجرای کانتینر PostgreSQL                  |
+| `pnpm db:down`      | متوقف‌کردن کانتینر PostgreSQL             |
+| `pnpm db:generate`  | ساخت Prisma Client                        |
+| `pnpm db:migrate`   | اعمال مهاجرت‌های پایگاه داده              |
+| `pnpm db:status`    | نمایش وضعیت مهاجرت‌های پایگاه داده        |
+| `pnpm db:seed`      | افزودن داده‌های نمونهٔ توسعه              |
+| `pnpm db:studio`    | اجرای Prisma Studio                       |
 
 ## ۷. رفع اشکال‌های متداول
 

@@ -13,7 +13,7 @@
  *    - Spirit moves around (up/down/left/right) and forward/backward (depth).
  *    - Body tilts to sides.
  *    - Wings flap / flutter.
- * 4. Animation stops slowly when the logo is hovered (animation-play-state: paused).
+ * 4. Animation continues while the workspace logo is hovered.
  */
 import { createServer } from 'node:http';
 import { readFileSync, statSync, existsSync } from 'node:fs';
@@ -71,6 +71,26 @@ const assert = (condition, msg) => {
   if (!condition) throw new Error(msg);
 };
 
+async function openWorkspaceLogo(page) {
+  await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('wysp_guest_mode', 'true');
+    localStorage.setItem(
+      'wysp-ui',
+      JSON.stringify({
+        state: {
+          language: 'en',
+          theme: 'dark',
+          sidebarCollapsed: false,
+        },
+      }),
+    );
+  });
+  await page.goto(`${BASE}/today`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('aside[aria-label=Primary] svg.wysp-logo-mark', { timeout: 10000 });
+}
+
 let failures = 0;
 async function test(name, fn) {
   try {
@@ -87,15 +107,10 @@ try {
   await test('Logo matches reference SVG structure with strictly two circular light particles', async () => {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });
-    await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
-    await page.evaluate(() => localStorage.clear());
-    await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
-
-    // Wait for the logo SVG
-    await page.waitForSelector('svg.wysp-logo-mark', { timeout: 10000 });
+    await openWorkspaceLogo(page);
 
     const info = await page.evaluate(() => {
-      const svg = document.querySelector('svg.wysp-logo-mark');
+      const svg = document.querySelector('aside[aria-label=Primary] svg.wysp-logo-mark');
       if (!svg) return null;
 
       const ellipses = Array.from(svg.querySelectorAll('ellipse')).map((e) => ({
@@ -141,17 +156,32 @@ try {
     assert(info.hasBody, 'Body flame path .wysp-body should be present');
 
     // Wings must be the two reference ellipses
-    assert(info.ellipses.length === 2, `Expected exactly 2 wing ellipses, found ${info.ellipses.length}`);
+    assert(
+      info.ellipses.length === 2,
+      `Expected exactly 2 wing ellipses, found ${info.ellipses.length}`,
+    );
     const leftWing = info.ellipses.find((e) => e.className.includes('wysp-wing-left'));
     const rightWing = info.ellipses.find((e) => e.className.includes('wysp-wing-right'));
-    assert(leftWing && leftWing.rx === '4.5' && leftWing.ry === '6.9', 'Left wing ellipse geometry must match reference SVG');
-    assert(rightWing && rightWing.rx === '4.05' && rightWing.ry === '6.9', 'Right wing ellipse geometry must match reference SVG');
+    assert(
+      leftWing && leftWing.rx === '4.5' && leftWing.ry === '6.9',
+      'Left wing ellipse geometry must match reference SVG',
+    );
+    assert(
+      rightWing && rightWing.rx === '4.05' && rightWing.ry === '6.9',
+      'Right wing ellipse geometry must match reference SVG',
+    );
 
     // Body path must match reference SVG flame path
-    assert(info.bodyPathD.startsWith('M15.1558 6.6001C21.2015'), 'Flame body path must match reference SVG');
+    assert(
+      info.bodyPathD.startsWith('M15.1558 6.6001C21.2015'),
+      'Flame body path must match reference SVG',
+    );
 
     // Strictly the two light particles from SVG + 1 glow circle = 3 total circles
-    assert(info.circles.length === 3, `Expected exactly 3 circles in SVG (1 glow + 2 particles), found ${info.circles.length}`);
+    assert(
+      info.circles.length === 3,
+      `Expected exactly 3 circles in SVG (1 glow + 2 particles), found ${info.circles.length}`,
+    );
 
     const goldSpark = info.circles.find((c) => c.className.includes('wysp-spark-gold'));
     const cyanSpark = info.circles.find((c) => c.className.includes('wysp-spark-cyan'));
@@ -165,7 +195,10 @@ try {
     assert(cyanSpark.isRound, 'Cyan spark must be a true round circle');
 
     // Strictly NO extra HTML light particles
-    assert(info.extraHtmlParticlesCount === 0, `Expected 0 extra HTML light particles, found ${info.extraHtmlParticlesCount}`);
+    assert(
+      info.extraHtmlParticlesCount === 0,
+      `Expected 0 extra HTML light particles, found ${info.extraHtmlParticlesCount}`,
+    );
 
     await page.close();
   });
@@ -174,8 +207,7 @@ try {
   await test('Glowing effect is applied to the two light particles', async () => {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });
-    await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('svg.wysp-logo-mark', { timeout: 10000 });
+    await openWorkspaceLogo(page);
 
     const glowFilters = await page.evaluate(() => {
       const gold = document.querySelector('.wysp-spark-gold');
@@ -186,8 +218,14 @@ try {
       };
     });
 
-    assert(glowFilters.goldFilter.includes('drop-shadow'), `Gold particle must have a drop-shadow glow effect, got: ${glowFilters.goldFilter}`);
-    assert(glowFilters.cyanFilter.includes('drop-shadow'), `Cyan particle must have a drop-shadow glow effect, got: ${glowFilters.cyanFilter}`);
+    assert(
+      glowFilters.goldFilter.includes('drop-shadow'),
+      `Gold particle must have a drop-shadow glow effect, got: ${glowFilters.goldFilter}`,
+    );
+    assert(
+      glowFilters.cyanFilter.includes('drop-shadow'),
+      `Cyan particle must have a drop-shadow glow effect, got: ${glowFilters.cyanFilter}`,
+    );
 
     await page.close();
   });
@@ -196,17 +234,17 @@ try {
   await test('Wings move, body tilts, spirit moves around and scales forward/backward over time', async () => {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });
-    await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('svg.wysp-logo-mark', { timeout: 10000 });
+    await openWorkspaceLogo(page);
 
     const getTransforms = async () => {
       return page.evaluate(() => {
-        const spirit = document.querySelector('.wysp-spirit');
-        const wingLeft = document.querySelector('.wysp-wing-left');
-        const wingRight = document.querySelector('.wysp-wing-right');
-        const body = document.querySelector('.wysp-body');
-        const sparkGold = document.querySelector('.wysp-spark-gold');
-        const sparkCyan = document.querySelector('.wysp-spark-cyan');
+        const svg = document.querySelector('aside[aria-label=Primary] svg.wysp-logo-mark');
+        const spirit = svg?.querySelector('.wysp-spirit');
+        const wingLeft = svg?.querySelector('.wysp-wing-left');
+        const wingRight = svg?.querySelector('.wysp-wing-right');
+        const body = svg?.querySelector('.wysp-body');
+        const sparkGold = svg?.querySelector('.wysp-spark-gold');
+        const sparkCyan = svg?.querySelector('.wysp-spark-cyan');
         return {
           spirit: spirit ? window.getComputedStyle(spirit).transform : '',
           wingLeft: wingLeft ? window.getComputedStyle(wingLeft).transform : '',
@@ -224,10 +262,22 @@ try {
     await new Promise((r) => setTimeout(r, 500));
     const snap2 = await getTransforms();
 
-    assert(snap0.spirit !== snap1.spirit || snap1.spirit !== snap2.spirit, 'Spirit must move around over time');
-    assert(snap0.wingLeft !== snap1.wingLeft || snap1.wingLeft !== snap2.wingLeft, 'Left wing must flap/move over time');
-    assert(snap0.wingRight !== snap1.wingRight || snap1.wingRight !== snap2.wingRight, 'Right wing must flap/move over time');
-    assert(snap0.body !== snap1.body || snap1.body !== snap2.body, 'Flame body must tilt/move over time');
+    assert(
+      snap0.spirit !== snap1.spirit || snap1.spirit !== snap2.spirit,
+      'Spirit must move around over time',
+    );
+    assert(
+      snap0.wingLeft !== snap1.wingLeft || snap1.wingLeft !== snap2.wingLeft,
+      'Left wing must flap/move over time',
+    );
+    assert(
+      snap0.wingRight !== snap1.wingRight || snap1.wingRight !== snap2.wingRight,
+      'Right wing must flap/move over time',
+    );
+    assert(
+      snap0.body !== snap1.body || snap1.body !== snap2.body,
+      'Flame body must tilt/move over time',
+    );
 
     await page.close();
   });
@@ -236,21 +286,22 @@ try {
   await test('Animation continues on hover without stopping ("let it be") and circular particles are never reshaped', async () => {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });
-    await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('.group\\/logo', { timeout: 10000 });
+    await openWorkspaceLogo(page);
+    await page.waitForSelector('aside[aria-label=Primary] .group\\/logo', { timeout: 10000 });
 
     // Hover over the logo
-    await page.hover('.group\\/logo');
+    await page.hover('aside[aria-label=Primary] .group\\/logo');
     await new Promise((r) => setTimeout(r, 100));
 
     // Check during hover: animation remains running, never paused or stopped
     const stateDuring = await page.evaluate(() => {
-      const spirit = document.querySelector('.wysp-spirit');
-      const wingLeft = document.querySelector('.wysp-wing-left');
-      const wingRight = document.querySelector('.wysp-wing-right');
-      const body = document.querySelector('.wysp-body');
-      const sparkGold = document.querySelector('.wysp-spark-gold');
-      const sparkCyan = document.querySelector('.wysp-spark-cyan');
+      const svg = document.querySelector('aside[aria-label=Primary] svg.wysp-logo-mark');
+      const spirit = svg?.querySelector('.wysp-spirit');
+      const wingLeft = svg?.querySelector('.wysp-wing-left');
+      const wingRight = svg?.querySelector('.wysp-wing-right');
+      const body = svg?.querySelector('.wysp-body');
+      const sparkGold = svg?.querySelector('.wysp-spark-gold');
+      const sparkCyan = svg?.querySelector('.wysp-spark-cyan');
       return {
         spirit: spirit ? window.getComputedStyle(spirit).animationPlayState : '',
         wingLeft: wingLeft ? window.getComputedStyle(wingLeft).animationPlayState : '',
@@ -261,23 +312,51 @@ try {
       };
     });
 
-    assert(stateDuring.spirit === 'running', `Spirit animation should keep running on hover ("let it be"), got: ${stateDuring.spirit}`);
-    assert(stateDuring.wingLeft === 'running', `Left wing animation should keep running on hover, got: ${stateDuring.wingLeft}`);
-    assert(stateDuring.wingRight === 'running', `Right wing animation should keep running on hover, got: ${stateDuring.wingRight}`);
-    assert(stateDuring.body === 'running', `Body animation should keep running on hover, got: ${stateDuring.body}`);
-    assert(stateDuring.sparkGold === 'running', `Gold spark animation should keep running on hover, got: ${stateDuring.sparkGold}`);
-    assert(stateDuring.sparkCyan === 'running', `Cyan spark animation should keep running on hover, got: ${stateDuring.sparkCyan}`);
+    assert(
+      stateDuring.spirit === 'running',
+      `Spirit animation should keep running on hover ("let it be"), got: ${stateDuring.spirit}`,
+    );
+    assert(
+      stateDuring.wingLeft === 'running',
+      `Left wing animation should keep running on hover, got: ${stateDuring.wingLeft}`,
+    );
+    assert(
+      stateDuring.wingRight === 'running',
+      `Right wing animation should keep running on hover, got: ${stateDuring.wingRight}`,
+    );
+    assert(
+      stateDuring.body === 'running',
+      `Body animation should keep running on hover, got: ${stateDuring.body}`,
+    );
+    assert(
+      stateDuring.sparkGold === 'running',
+      `Gold spark animation should keep running on hover, got: ${stateDuring.sparkGold}`,
+    );
+    assert(
+      stateDuring.sparkCyan === 'running',
+      `Cyan spark animation should keep running on hover, got: ${stateDuring.sparkCyan}`,
+    );
 
     // Verify it continues moving while hovered
-    const t0 = await page.evaluate(() => window.getComputedStyle(document.querySelector('.wysp-spirit')).transform);
+    const t0 = await page.evaluate(() => {
+      const spirit = document.querySelector('aside[aria-label=Primary] .wysp-spirit');
+      return spirit ? window.getComputedStyle(spirit).transform : '';
+    });
     await new Promise((r) => setTimeout(r, 400));
-    const t1 = await page.evaluate(() => window.getComputedStyle(document.querySelector('.wysp-spirit')).transform);
-    assert(t0 !== t1, `Spirit animation should continue moving over time while hovered. t0: ${t0}, t1: ${t1}`);
+    const t1 = await page.evaluate(() => {
+      const spirit = document.querySelector('aside[aria-label=Primary] .wysp-spirit');
+      return spirit ? window.getComputedStyle(spirit).transform : '';
+    });
+    assert(
+      t0 !== t1,
+      `Spirit animation should continue moving over time while hovered. t0: ${t0}, t1: ${t1}`,
+    );
 
     // Verify circular particles remain pure 1:1 circles and are never reshaped
     const particleGeometry = await page.evaluate(() => {
-      const gold = document.querySelector('.wysp-spark-gold');
-      const cyan = document.querySelector('.wysp-spark-cyan');
+      const svg = document.querySelector('aside[aria-label=Primary] svg.wysp-logo-mark');
+      const gold = svg?.querySelector('.wysp-spark-gold');
+      const cyan = svg?.querySelector('.wysp-spark-cyan');
       const gRect = gold.getBoundingClientRect();
       const cRect = cyan.getBoundingClientRect();
       return {

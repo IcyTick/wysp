@@ -102,7 +102,10 @@ try {
       const aside = document.querySelector('aside[aria-label=Primary]');
       return aside ? aside.getBoundingClientRect().width : 0;
     });
-    assert(sidebarWidth <= 85 && sidebarWidth >= 70, `Sidebar width should be ~80px, got ${sidebarWidth}`);
+    assert(
+      sidebarWidth <= 85 && sidebarWidth >= 70,
+      `Sidebar width should be ~80px, got ${sidebarWidth}`,
+    );
 
     // Check nav items labels
     const navLabels = await page.evaluate(() => {
@@ -129,10 +132,22 @@ try {
 
     // Check specific full names are present
     const allTexts = navLabels.map((i) => i.text);
-    assert(allTexts.includes('Upcoming'), `Expected 'Upcoming' in nav items, got: ${allTexts.join(', ')}`);
-    assert(allTexts.includes('Completed'), `Expected 'Completed' in nav items, got: ${allTexts.join(', ')}`);
-    assert(allTexts.includes('Projects'), `Expected 'Projects' in nav items, got: ${allTexts.join(', ')}`);
-    assert(allTexts.includes('Settings'), `Expected 'Settings' in nav items, got: ${allTexts.join(', ')}`);
+    assert(
+      allTexts.includes('Tasks'),
+      `Expected 'Tasks' in nav items, got: ${allTexts.join(', ')}`,
+    );
+    assert(
+      allTexts.includes('Completed'),
+      `Expected 'Completed' in nav items, got: ${allTexts.join(', ')}`,
+    );
+    assert(
+      allTexts.includes('Projects'),
+      `Expected 'Projects' in nav items, got: ${allTexts.join(', ')}`,
+    );
+    assert(
+      allTexts.includes('Settings'),
+      `Expected 'Settings' in nav items, got: ${allTexts.join(', ')}`,
+    );
 
     await page.close();
   });
@@ -177,13 +192,22 @@ try {
     }
 
     const allTexts = navLabels.map((i) => i.text);
-    assert(allTexts.includes('صندوق ورودی'), `Expected 'صندوق ورودی' in Persian nav, got: ${allTexts.join(', ')}`);
     assert(
-      allTexts.includes('آینده') || allTexts.includes('در پیش رو'),
-      `Expected 'آینده' or 'در پیش رو' in Persian nav, got: ${allTexts.join(', ')}`,
+      allTexts.includes('صندوق ورودی'),
+      `Expected 'صندوق ورودی' in Persian nav, got: ${allTexts.join(', ')}`,
     );
-    assert(allTexts.includes('پروژه‌ها'), `Expected 'پروژه‌ها' in Persian nav, got: ${allTexts.join(', ')}`);
-    assert(allTexts.includes('تکمیل‌شده'), `Expected 'تکمیل‌شده' in Persian nav, got: ${allTexts.join(', ')}`);
+    assert(
+      allTexts.includes('وظایف'),
+      `Expected 'وظایف' in Persian nav, got: ${allTexts.join(', ')}`,
+    );
+    assert(
+      allTexts.includes('پروژه‌ها'),
+      `Expected 'پروژه‌ها' in Persian nav, got: ${allTexts.join(', ')}`,
+    );
+    assert(
+      allTexts.includes('تکمیل‌شده'),
+      `Expected 'تکمیل‌شده' in Persian nav, got: ${allTexts.join(', ')}`,
+    );
 
     await page.close();
   });
@@ -230,11 +254,16 @@ try {
         menuTop: menuRect?.top,
         position: style?.position,
         zIndex: style?.zIndex,
-        items: Array.from(menu?.querySelectorAll('[role=menuitem]') || []).map((b) => b.textContent?.trim()),
+        items: Array.from(menu?.querySelectorAll('[role=menuitem]') || []).map((b) =>
+          b.textContent?.trim(),
+        ),
       };
     });
 
-    assert(menuGeometry.menuWidth >= 200, `Menu width should be >= 200px, got ${menuGeometry.menuWidth}`);
+    assert(
+      menuGeometry.menuWidth >= 200,
+      `Menu width should be >= 200px, got ${menuGeometry.menuWidth}`,
+    );
     // Since sidebar is ~80px wide (0 to 80), the menu MUST overflow past 80px
     assert(
       menuGeometry.menuRight > 150,
@@ -299,11 +328,16 @@ try {
         menuLeft: menuRect?.left,
         menuRight: menuRect?.right,
         position: style?.position,
-        items: Array.from(menu?.querySelectorAll('[role=menuitem]') || []).map((b) => b.textContent?.trim()),
+        items: Array.from(menu?.querySelectorAll('[role=menuitem]') || []).map((b) =>
+          b.textContent?.trim(),
+        ),
       };
     });
 
-    assert(menuGeometry.menuWidth >= 200, `Menu width should be >= 200px, got ${menuGeometry.menuWidth}`);
+    assert(
+      menuGeometry.menuWidth >= 200,
+      `Menu width should be >= 200px, got ${menuGeometry.menuWidth}`,
+    );
     // In RTL at 1280px width, sidebar is from 1200px to 1280px.
     // The menu overflows to the left: its left edge should extend well below 1200px (into the main page).
     assert(
@@ -356,7 +390,10 @@ try {
         if (!btn) return false;
         // Check if opener icon div is visible (opacity 1) or peek class applied
         const iconDiv = btn.querySelector('.text-primary');
-        return iconDiv && (window.getComputedStyle(iconDiv).opacity === '1' || btn.className.includes('bg-primary'));
+        return (
+          iconDiv &&
+          (window.getComputedStyle(iconDiv).opacity === '1' || btn.className.includes('bg-primary'))
+        );
       },
       { timeout: 12000 },
       toggleButtonSelector,
@@ -379,7 +416,10 @@ try {
       const aside = document.querySelector('aside[aria-label=Primary]');
       return aside ? aside.getBoundingClientRect().width : 0;
     });
-    assert(expandedWidth >= 200, `Sidebar width should be >= 200px after clicking logo button, got ${expandedWidth}`);
+    assert(
+      expandedWidth >= 200,
+      `Sidebar width should be >= 200px after clicking logo button, got ${expandedWidth}`,
+    );
 
     await page.close();
   });

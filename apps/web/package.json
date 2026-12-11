@@ -12,7 +12,10 @@
     "verify:layouts": "node scripts/verify-layouts.mjs",
     "verify:tasks": "node scripts/verify-tasks.mjs",
     "verify:groups": "node scripts/verify-groups.mjs",
-    "verify:phase6": "node scripts/verify-phase6.mjs"
+    "verify:phase6": "node scripts/verify-phase6.mjs",
+    "verify:guest-mode": "node scripts/verify-guest-mode.mjs",
+    "verify:compact-sidebar": "node scripts/verify-compact-sidebar.mjs",
+    "verify:animated-logo": "node scripts/verify-animated-logo.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
