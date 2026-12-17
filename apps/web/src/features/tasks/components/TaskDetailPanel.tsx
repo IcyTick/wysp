@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { PRIORITY, TASK_STATUS, type Priority, type TaskStatus } from '@wysp/shared';
+import { TASK_STATUS, type TaskStatus } from '@wysp/shared';
 import { cn } from '@/shared/lib/cn';
 import { formatMedium, toPersianDigits } from '@/shared/lib/dates';
 import { Button, Card, ErrorState, IconButton, SegmentedControl, Skeleton, useToast } from '@/shared/ui';
@@ -14,11 +14,11 @@ import {
   useTask,
 } from '../hooks/queries';
 import { useTaskActions } from '../hooks/useTaskActions';
-import { getPriorityLabel, getStatusLabel, isDone } from '../lib/display';
+import { getStatusLabel, isDone } from '../lib/display';
 import { getTaskErrorCopy, isTaskDeletedError, isTaskStaleError } from '../lib/task-errors';
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
 
-/** The 400px panel (≥1280) / bottom sheet (below): task details, status, and priority controls. */
+/** The 400px panel (≥1280) / bottom sheet (below): title, description, start-end date-time, status. */
 export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: () => void }) {
   const { t, language } = useT();
   const location = useLocation();
@@ -177,18 +177,6 @@ export function TaskDetailPanel({ taskId, onClose }: { taskId: string; onClose: 
               s === 'DONE' && !done ? actions.toggleDone(task) : actions.setStatus(task, s)
             }
             options={TASK_STATUS.map((s) => ({ value: s, label: getStatusLabel(s, language) }))}
-          />
-        </Row>
-        <Row label={t('priority', 'Priority')}>
-          <SegmentedControl
-            compact
-            label={t('priority', 'Priority')}
-            value={task.priority}
-            onChange={(priority: Priority) => actions.setPriority(task, priority)}
-            options={PRIORITY.map((priority) => ({
-              value: priority,
-              label: getPriorityLabel(priority, language),
-            }))}
           />
         </Row>
       </dl>

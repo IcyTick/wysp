@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import type { Priority, TaskDto, TaskStatus } from '@wysp/shared';
+import type { TaskDto, TaskStatus } from '@wysp/shared';
 import { ApiError } from '@/shared/api/client';
 import { useT } from '@/shared/lib/i18n';
 import { useToast } from '@/shared/ui';
@@ -103,20 +103,6 @@ export function useTaskActions() {
     [update, fail],
   );
 
-  const setPriority = useCallback(
-    (task: Pick<TaskDto, 'id' | 'updatedAt'>, priority: Priority) =>
-      update.mutate(
-        { id: task.id, input: { priority, expectedUpdatedAt: task.updatedAt } },
-        {
-          onError: fail(
-            lang === 'fa' ? 'تغییر اولویت ناموفق بود' : 'Couldn’t change the priority',
-            task.id,
-          ),
-        },
-      ),
-    [update, fail, lang],
-  );
-
   const deleteTask = useCallback(
     (task: Pick<TaskDto, 'id' | 'title' | 'updatedAt'>, after?: () => void) =>
       remove.mutate(
@@ -180,12 +166,11 @@ export function useTaskActions() {
   return useMemo(
     () => ({
       toggleDone,
-      setPriority,
       setStatus,
       deleteTask,
       edit,
       busy: isBusy,
     }),
-    [toggleDone, setPriority, setStatus, deleteTask, edit, isBusy],
+    [toggleDone, setStatus, deleteTask, edit, isBusy],
   );
 }
