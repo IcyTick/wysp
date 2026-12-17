@@ -14,7 +14,7 @@ import {
   useTask,
 } from '../hooks/queries';
 import { useTaskActions } from '../hooks/useTaskActions';
-import { getPriorityLabel, getStatusLabel, isDone, PRIORITY_COLOR } from '../lib/display';
+import { getPriorityLabel, getStatusLabel, isDone } from '../lib/display';
 import { getTaskErrorCopy, isTaskDeletedError, isTaskStaleError } from '../lib/task-errors';
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
 
