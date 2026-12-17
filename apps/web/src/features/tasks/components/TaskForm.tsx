@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MutableRefObject } from 'react';
 import { useBlocker } from 'react-router';
 import {
+  PRIORITY,
   TASK_LIMITS,
   TASK_STATUS,
   checkTaskTitle,
   type CreateTaskInput,
+  type Priority,
   type TaskDto,
   type TaskStatus,
 } from '@wysp/shared';
@@ -20,13 +22,14 @@ import {
   TextField,
   TimeField,
 } from '@/shared/ui';
-import { getStatusLabel } from '../lib/display';
+import { getPriorityLabel, getStatusLabel } from '../lib/display';
 import { useT } from '@/shared/lib/i18n';
 
 export interface TaskFormValues {
   title: string;
   description: string;
   status: TaskStatus;
+  priority: Priority;
   startDate: string;
   startTime: string;
   dueDate: string;
@@ -37,6 +40,7 @@ export const emptyValues = (over: Partial<TaskFormValues> = {}): TaskFormValues 
   title: '',
   description: '',
   status: 'TODO',
+  priority: 'MEDIUM',
   startDate: '',
   startTime: '',
   dueDate: '',
@@ -48,6 +52,7 @@ export const valuesFromTask = (t: TaskDto): TaskFormValues => ({
   title: t.title,
   description: t.description ?? '',
   status: t.status,
+  priority: t.priority,
   startDate: t.startDate ?? '',
   startTime: t.startTime ?? '',
   dueDate: t.dueDate ?? '',
@@ -58,6 +63,7 @@ export const toInput = (v: TaskFormValues): Omit<CreateTaskInput, 'groupId' | 's
   title: v.title.trim(),
   description: v.description.trim() || null,
   status: v.status,
+  priority: v.priority,
   startDate: v.startDate || null,
   startTime: v.startDate && v.startTime ? v.startTime : null,
   dueDate: v.dueDate || null,
@@ -143,7 +149,7 @@ interface Props {
 }
 
 /**
- * Task form for v0.2: title, description, start-end date-time, and status only.
+ * Task form for v0.2: title, description, status, priority, and start-end date-time.
  */
 export function TaskForm({
   mode,
@@ -327,7 +333,18 @@ export function TaskForm({
             </option>
           ))}
         </Select>
-        <div className="hidden md:block" />
+        <Select
+          label={lang === 'fa' ? 'اولویت' : 'Priority'}
+          value={v.priority}
+          onChange={(e) => up('priority', e.target.value as Priority)}
+          error={err('priority')}
+        >
+          {PRIORITY.map((p) => (
+            <option key={p} value={p}>
+              {getPriorityLabel(p, lang)}
+            </option>
+          ))}
+        </Select>
 
         <DateField
           label={lang === 'fa' ? 'تاریخ شروع' : 'Start date'}
