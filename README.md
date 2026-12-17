@@ -10,7 +10,7 @@ This README covers the current product scope, local development setup, startup c
 
 ## 1. Product overview
 
-WYSP is organized around a simple planning workflow: review current and upcoming tasks, create a task with a due date, and update its completion status.
+WYSP is organized around a simple planning workflow: review current and upcoming tasks, create a task with a due date and priority, and update its completion status.
 
 ### Evaluated v0.2 functionality
 
@@ -26,6 +26,10 @@ The university Phase 2 test scope is intentionally limited to the functionality 
 - **Anonymous/local workspace:** the evaluated flow does not require signing in; task data is stored in browser local storage.
 
 Other routes and capabilities present elsewhere in the repository are outside the v0.2 Phase 2 test scope. They are not treated as delivered features merely because related code or API endpoints exist.
+
+### Task priority in the full product interface
+
+Outside the limited v0.2 evaluation scope, task priority is available throughout the signed-in task workflow. Tasks use **High**, **Medium**, or **Low** priority; new tasks default to **Medium**. Priority can be set while creating or editing a task, changed from task details or a task-row action menu, filtered and sorted in task lists, and updated in bulk.
 
 ## 2. Technology stack
 

@@ -221,6 +221,7 @@ await step(
     await setValue(d, 'input[placeholder="Task title"]', TITLE);
     await setValue(d, 'textarea', 'Created by the end-to-end check');
     const selects = await d.$$('form select');
+    eq(await selects[1].evaluate((select) => select.value), 'MEDIUM', 'default priority');
     await selects[1].select('HIGH');
     const proj = sql(
       `SELECT id FROM "Project" WHERE name='Brand refresh' AND status='ACTIVE' LIMIT 1`,
@@ -262,7 +263,12 @@ await step(
 );
 
 let taskId;
-await step('details: opens the inline panel (desktop) with ?task= in the URL', async () => {
+await step('task-row priority action: High → Medium persists; details panel opens', async () => {
+  const row = await rowByTitle(d, TITLE);
+  await row.asElement().$eval('button[aria-label^="Actions"]', (button) => button.click());
+  await clickText(d, '[role="menuitem"]', 'Priority: Medium');
+  eq(await pollSql(`SELECT priority FROM "Task" WHERE title='${TITLE}'`, 'MEDIUM'), 'MEDIUM', 'priority');
+
   taskId = sql(`SELECT id FROM "Task" WHERE title='${TITLE}'`);
   await (
     await rowByTitle(d, TITLE)
@@ -277,10 +283,9 @@ await step('details: opens the inline panel (desktop) with ?task= in the URL', a
   );
   await d.screenshot({ path: `${OUT}/desktop-detail-panel.png` });
 });
-await step('priority control: High → Low persists', async () => {
+await step('priority control: Medium → Low persists in task details', async () => {
   await clickText(d, '[data-testid=task-detail] label', 'Low');
-  await sleep(600);
-  eq(sql(`SELECT priority FROM "Task" WHERE id='${taskId}'`), 'LOW', 'priority');
+  eq(await pollSql(`SELECT priority FROM "Task" WHERE title='${TITLE}'`, 'LOW'), 'LOW', 'priority');
 });
 await step('status control: In Progress persists; Done sets completedAt', async () => {
   await clickText(d, '[data-testid=task-detail] label', 'In Progress');

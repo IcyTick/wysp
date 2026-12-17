@@ -19,6 +19,10 @@ Every task call needs a session, and no login UI existed. I built the minimum: *
 
 **List filters:** `status[]`, `priority[]`, `tag[]` (slugs), `q` (title, description, category, tag names; case-insensitive), `projectId` (id or `inbox`), `projectStatus` (Active/Archived/All), `due` = `overdue|today|upcoming|none` (relative to the caller's `today`), `dueFrom`/`dueTo` (calendar months), `hideCompleted`, `assigneeId` (`me|none|id`), `groupId`. **Sort:** `due` (undated last in both directions), `priority`, `title`, `created`, `completed` + `order`; always tie-broken by `createdAt,id` so pages never overlap or skip.
 
+## Task priority
+
+Tasks support **High**, **Medium**, and **Low** priority, with **Medium** as the default. The Add/Edit form persists priority with the other task fields; the task details panel and each task row provide quick priority changes. Priority is also available as a list filter/sort and as a batch action. Labels are localized in English and Persian, and updates use the same version-checked task mutation as other inline edits.
+
 **Decisions**
 
 - **Offset pagination** (`page/pageSize/total`), not cursors: the UI needs totals ("Overdue · 2", "Show 3 tasks") and lists are small. (Supersedes the cursor note in docs/06.)
@@ -37,7 +41,7 @@ Every task call needs a session, and no login UI existed. I built the minimum: *
 ## Verification
 
 - **Backend:** 91 tests on real PostgreSQL (+31 for tasks: CRUD, validation, every filter and sort, pagination, soft delete/undo, subtasks, tags, the full Admin/Member/outsider matrix, projects filter).
-- **End to end (real API + PostgreSQL + browser), 44 checks, run twice, stable:** login/logout; Add task (all fields, tags, project, due date/time) **then the row is read back from PostgreSQL**; client validation; details panel; priority/status/subtask changes persisted; Edit + unsaved guard; complete + Undo; delete + Undo; search; empty state; **API-failure error state + Retry**; Inbox capture; Upcoming list grouping, **Active/Archived/All filter**, sort; calendar grid + month navigation + day selection; **pagination** ("Show more", 55 tasks); responsive checks at 1440/820/390 (no overflow, bottom nav, sheets, 44 px targets, mobile filter sheet, full mobile add flow); no console errors.
+- **End to end (real API + PostgreSQL + browser), 44 checks, run twice, stable:** login/logout; Add task (all fields, tags, project, due date/time) **then the row is read back from PostgreSQL**; client validation; details panel; priority defaults to Medium, can be set in the form and changed from the row and detail controls; priority/status/subtask changes persisted; Edit + unsaved guard; complete + Undo; delete + Undo; search; empty state; **API-failure error state + Retry**; Inbox capture; Upcoming list grouping, **Active/Archived/All filter**, sort; calendar grid + month navigation + day selection; **pagination** ("Show more", 55 tasks); responsive checks at 1440/820/390 (no overflow, bottom nav, sheets, 44 px targets, mobile filter sheet, full mobile add flow); no console errors.
 - Run it yourself: `pnpm db:seed`, `pnpm dev`, then `pnpm --filter @wysp/web verify:tasks` (screenshots → `apps/web/verification/tasks`).
 
 ## Bugs found by this verification (all fixed)
