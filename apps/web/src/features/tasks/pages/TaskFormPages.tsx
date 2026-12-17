@@ -101,8 +101,8 @@ export function AddTaskPage() {
         title={t('tasks.add')}
         subtitle={
           lang === 'fa'
-            ? 'یک وظیفه جدید با عنوان، توضیحات، بازه زمانی و وضعیت ثبت کنید.'
-            : 'Add a task with a title, description, start-end date-time, and status.'
+            ? 'یک وظیفه جدید با عنوان، توضیحات، بازه زمانی، وضعیت و اولویت ثبت کنید.'
+            : 'Add a task with a title, description, start-end date-time, status, and priority.'
         }
       />
       <div className="mt-8">
