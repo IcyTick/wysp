@@ -1,10 +1,12 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import type { TaskDto } from '@wysp/shared';
+import { PRIORITY, type Priority, type TaskDto } from '@wysp/shared';
 import { cn } from '@/shared/lib/cn';
 import { Checkbox, DropdownMenu, Icon, IconButton } from '@/shared/ui';
 import { useT } from '@/shared/lib/i18n';
 import type { useTaskActions } from '../hooks/useTaskActions';
 import {
+  PRIORITY_COLOR,
+  getPriorityLabel,
   getStatusLabel,
   isDone,
   isOverdue,
@@ -250,7 +252,7 @@ function TaskRowBase({
           onClick={(e) => e.stopPropagation()}
         >
           {variant === 'card' ? (
-            <div className="text-caption w-24 shrink-0 text-right rtl:text-left leading-5 max-md:hidden">
+            <div className="text-caption w-24 shrink-0 text-right leading-5 rtl:text-left max-md:hidden">
               <p
                 className={
                   done
@@ -262,7 +264,19 @@ function TaskRowBase({
               >
                 {getStatusLabel(task.status, language)}
               </p>
+              {!done ? (
+                <p className={PRIORITY_COLOR[task.priority]}>
+                  {getPriorityLabel(task.priority, language)}
+                </p>
+              ) : null}
             </div>
+          ) : !done ? (
+            <Icon
+              name="flag"
+              size="sm"
+              className={cn(PRIORITY_COLOR[task.priority], 'shrink-0 max-md:hidden')}
+              label={`${getPriorityLabel(task.priority, language)} ${t('priority', 'priority')}`}
+            />
           ) : null}
 
           <DropdownMenu
@@ -300,6 +314,14 @@ function TaskRowBase({
                 icon: 'completed',
                 onSelect: () => actions.toggleDone(task),
               },
+              ...(PRIORITY as readonly Priority[]).map((priority) => ({
+                key: `priority-${priority}`,
+                label: `${t('priority', 'Priority')}: ${getPriorityLabel(priority, language)}`,
+                icon: 'flag' as const,
+                iconClassName: PRIORITY_COLOR[priority],
+                selected: task.priority === priority,
+                onSelect: () => actions.setPriority(task, priority),
+              })),
               {
                 key: 'delete',
                 label: t('deleteTask', 'Delete task'),
